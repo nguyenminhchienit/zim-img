@@ -284,8 +284,7 @@ export async function showEditor(id,logId){
           modal('Tạo ảnh AI','<p>Chưa cấu hình khóa API. Nhờ quản trị viên đặt OPENAI_API_KEY trong tệp .env và khởi động lại máy chủ. Bạn vẫn có thể thêm chữ và dùng ảnh tham chiếu.</p>')
           break
         }
-        const title=canvas.getObjects().filter(o=>o.role==='title'||o.uid==='text').map(o=>o.text).join(' ')||p.title
-        illustrationDialog(id,{...info,version:brand.version,title,refs},concept,async key=>{
+        illustrationDialog(id,{...info,version:brand.version,refs},concept,async key=>{
           const old=canvas.getObjects().find(o=>o.role==='illustration'&&!o.locked)
           await picture(key,true)
           if(old){

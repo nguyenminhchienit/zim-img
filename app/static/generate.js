@@ -16,8 +16,8 @@ const progress=j=>`<div class="row between"><strong>${stages[j.step]}</strong><s
 const button=(id,type,text)=>`<a class="button" href="${fileUrl(id)}" download="${type}.png">${icon('download')}${text}</a>`
 
 function directionFields(refs){
-  return `<label>Chủ thể chính <small>Để trống để tự chọn theo tiêu đề</small>
-    <input name="focus" maxlength="500" placeholder="Ví dụ: tai nghe ôm lấy sóng âm"></label>
+  return `<label>Chi tiết bổ sung (tùy chọn)
+    <input name="focus" maxlength="500" placeholder="Ví dụ: ánh sáng dịu, nét cong mềm"></label>
     ${refs.length?`<fieldset class="refChoice"><legend>Bìa mẫu cho lần tạo này</legend>
     <div class="referenceStrip">${refs.map((f,i)=>`<label><input type="radio" name="reference" value="${f.id}" required>
     <img src="${fileUrl(f.id)}" alt="${esc(f.name)}"><span>Bìa ${i+1}</span></label>`).join('')}
@@ -32,13 +32,13 @@ function artInputs(data){
   return {focus:data.get('focus'),style:data.get('style'),reference,permitted:!!reference||data.has('permission')}
 }
 export function illustrationDialog(id,info,concept,insert){
-  modal('Tạo ảnh minh họa',`<label>Tiêu đề<input required name="title" maxlength="180" value="${esc(info.title)}"></label>
-    <label>Mô tả hình ảnh<textarea name="prompt" rows="3" required maxlength="3000">${esc(concept?.illustration_prompt||info.title)}</textarea></label>
+  modal('Tạo ảnh minh họa',`<label>Mô tả hình ảnh
+    <textarea name="prompt" rows="5" required maxlength="3000" placeholder="Mô tả hình ảnh bạn muốn tạo">${esc(concept?.illustration_prompt||'')}</textarea></label>
     ${directionFields(info.refs)}
     <p>${esc(info.model)} · Tạo một lớp ảnh riêng, không kèm tiêu đề và logo.</p>
     ${consent(info)}<div id="miniProgress" class="stack"></div>`,cancel+primary('Tạo ảnh','sparkles'))
   onSubmit(async data=>{
-    const j=await api(jobPath(id),{mode:'illustration',prompt:data.get('prompt'),title:data.get('title'),...artInputs(data),version:info.version,paid:data.has('paid')})
+    const j=await api(jobPath(id),{mode:'illustration',prompt:data.get('prompt'),...artInputs(data),version:info.version,paid:data.has('paid')})
     const box=$('#miniProgress')
     // A background job survives dialog dismissal or navigation.
     dialog.oncancel=null
@@ -78,7 +78,12 @@ export async function showGeneration(id,requested){
         <form class="panel stack" id="build">
         <h2>Thông tin bìa</h2>
         ${selected?`<div class="brief"><strong>Concept ${analysis.selected+1} đã chọn</strong>
-          <p>${esc(selected.central_visual_idea)}</p><small>Tiêu đề và chủ thể bạn nhập được ưu tiên nếu concept lệch nội dung.</small></div>`:
+          <p>${esc(selected.central_visual_idea)}</p>
+          <details><summary>Nguồn ý tưởng · Trang ${pages.join(', ')}</summary>
+            <p>${esc(analysis.content.result[selected.basis])}</p>
+            <strong>Mô tả minh họa</strong><p>${esc(selected.illustration_prompt)}</p>
+          </details>
+          <a class="sourceLink" href="#analysis/${id}">Đổi concept</a></div>`:
           pages.length?`<div class="brief"><strong>Quy trình tự động từ PDF</strong>
           <p>Phân tích trang ${pages.join(', ')} và dùng concept đầu tiên đạt kiểm tra. Có thể tự chọn trong mục <a href="#analysis/${id}" class="sourceLink">Phân tích sách</a>.</p></div>
           <details><summary>Xem lại văn bản đã chọn</summary>${analysis.pages.map(p=>`<h3>Trang ${p.page}</h3><p class="pre">${esc(p.text)}</p>`).join('')}</details>
@@ -89,6 +94,7 @@ export async function showGeneration(id,requested){
             <label class="agree"><input type="checkbox" name="permission"> Tôi có quyền phân tích các ảnh này.</label></details>`:''}`:
           `<div class="brief"><p>${pdf?'Trích xuất trang nội dung trước khi tạo bìa.':'Tải lên PDF đọc thử để bắt đầu.'}</p>
           <a class="sourceLink" href="#${pdf?'analysis':'project'}/${id}">${pdf?'Chọn trang nội dung':'Thêm PDF'} →</a></div>`}
+        <small>Ảnh minh họa dựa trên concept từ đoạn đọc thử. Tiêu đề và phụ đề chỉ dùng để dàn chữ trên bìa.</small>
         <label>Tiêu đề<input name="title" required maxlength="180" value="${esc(project.title)}"></label>
         <label>Phụ đề<input name="subtitle" maxlength="300" placeholder="Tùy chọn" value="${esc(analysis.content?.result.subtitle)}"></label>
         ${directionFields(refs)}
@@ -140,9 +146,18 @@ export async function showGeneration(id,requested){
       <small>${esc(job.settings.model)} · ${date(job.created)}</small>
       <details><summary>Nhật ký kỹ thuật</summary><pre>${esc(JSON.stringify(job.steps,null,2))}</pre></details></div>`
   }
-  function output(r){
+  function output(job){
+    const r=job.result
+    const plan=job.steps.find(s=>s.name==='plan')
+    const prompt=job.steps.find(s=>s.name==='illustration')?.prompt
+    const same=plan?.analysis_id===analysis.plan?.id&&plan?.position===analysis.selected
     return `<section class="panel stack"><div class="row between wrap"><h2>${r.preview?'Bìa hoàn chỉnh':'Minh họa'}</h2><small>${r.width?r.width+' × '+r.height+' px · ':''}${price(r.cost_usd)}</small></div>
+      ${plan?.concept?`<small>Tác vụ #${job.id} · Concept ${plan.position+1}${same?'':' · Khác lựa chọn hiện tại'}</small>`:
+        plan?'<small>Bản tạo trước khi cập nhật cách dùng concept. Tạo lại để áp dụng lựa chọn hiện tại.</small>':''}
       <div class="artboard"><img src="${fileUrl(r.preview||r.art)}" alt="Ảnh xem trước"></div>
+      ${prompt?`<details><summary>Mô tả đã gửi cho mô hình tạo ảnh</summary>
+        ${plan?.concept?`<p>${esc(plan.concept.central_visual_idea)}</p>`:''}
+        <pre>${esc(prompt)}</pre></details>`:''}
       ${r.warnings?.length?`<div class="brief">${r.warnings.map(w=>`<p>${esc(w)}</p>`).join('')}</div>`:''}
       <div class="row wrap"><a class="button primary" href="#edit/${id}/${r.log_id}">${icon('pen-tool')}Mở trình sửa</a>
       ${r.preview?button(r.preview,'cover','Tải PNG'):''}${button(r.art,'illustration','Minh họa')}</div></section>`
@@ -162,7 +177,6 @@ export async function showGeneration(id,requested){
       if(!populated && job.settings.mode!=='illustration'){
         const options=job.settings
         if(options.style)form.elements.style.value=options.style
-        if(options.focus&&(requested||options.title===project.title))form.elements.focus.value=options.focus
         if(options.reference&&form.elements.reference)form.elements.reference.value=options.reference
         if(requested&&options.title)form.elements.title.value=options.title
         if(options.subtitle!=null)form.elements.subtitle.value=options.subtitle
@@ -172,9 +186,9 @@ export async function showGeneration(id,requested){
         }
         populated=true
       }
-      const expanded=$('details[open]',box)
-      box.innerHTML=(job.result?output(job.result):'')+timeline(job)
-      if(expanded)$('details',box).open=true
+      const expanded=$('.timeline details[open]',box)
+      box.innerHTML=(job.result?output(job):'')+timeline(job)
+      if(expanded)$('.timeline details',box).open=true
       if(active(job))timer=setTimeout(poll,1800)
       else if(running?.id===target){
         $('button',form).disabled=!ready

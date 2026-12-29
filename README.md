@@ -69,9 +69,11 @@ Phân tích, nhận diện và đề xuất concept dùng `http://127.0.0.1:1143
 
 ## Tạo bìa tự động với mô hình miễn phí
 
-**Chọn bìa mẫu cho từng lần tạo.** Nếu dự án có ảnh tham chiếu, chọn một mẫu mà bạn được phép sử dụng hoặc chọn **Không dùng**. Tùy chọn này hoạt động ngay cả khi đã có concept. Ứng dụng đo màu nền, khoảng lề, cỡ chữ và vùng minh họa trên ảnh đã chọn. Tệp ảnh gốc không được chuyển tới bộ sinh ảnh. Chọn thêm phong cách minh họa (ví dụ **Mô hình 3D đẳng cự**) và nhập chủ thể nếu cần. Cấu hình màu và vùng bố cục đã lưu được ưu tiên. Những phép đo trong lần tạo này không trở thành quy luật thương hiệu.
+**Chọn bìa mẫu cho từng lần tạo.** Nếu dự án có ảnh tham chiếu, chọn một mẫu mà bạn được phép sử dụng hoặc chọn **Không dùng**. Tùy chọn này hoạt động ngay cả khi đã có concept. Ứng dụng đo màu nền, khoảng lề, cỡ chữ và vùng minh họa trên ảnh đã chọn. Tệp ảnh gốc không được chuyển tới bộ sinh ảnh. Chọn thêm phong cách minh họa (ví dụ **Mô hình 3D đẳng cự**) nếu cần. Cấu hình màu và vùng bố cục đã lưu được ưu tiên. Những phép đo trong lần tạo này không trở thành quy luật thương hiệu.
 
-Khi chỉ có vài trang bài tập, xem lại tiêu đề dự án và mục **Chủ thể chính**. Tên kỹ năng trong tiêu đề được ưu tiên hơn ví dụ đơn lẻ trên trang PDF. Nhập chủ thể cụ thể nếu cần ghi đè ý tưởng cũ. Bản cập nhật sử dụng mô hình tách nền U²-NetP cho hình minh họa mới. Cập nhật gói trong `requirements.txt` và chạy lại `download_model.py` để lấy tệp nhỏ này.
+**Minh họa theo concept.** Mở **Nguồn ý tưởng** để xem các trang đã phân tích, căn cứ và mô tả minh họa. Mô hình chuyển ý tưởng, phép biến đổi và ẩn dụ đã chọn thành cảnh cụ thể, dùng chủ đề đoạn đọc thử để hiểu bối cảnh. Tiêu đề và phụ đề chỉ dùng để dàn chữ. Muốn thay ý tưởng, chọn **Đổi concept**. Ô **Chi tiết bổ sung** dành cho gợi ý của riêng lần tạo này. Bên cạnh ảnh kết quả, mở **Mô tả đã gửi cho mô hình tạo ảnh** để đối chiếu. Bìa cũ vẫn được giữ trong lịch sử.
+
+Ứng dụng sử dụng mô hình tách nền U²-NetP cho hình minh họa mới. Cập nhật gói trong `requirements.txt` và chạy lại `download_model.py` để lấy tệp nhỏ này.
 
 Mặc định dùng Qwen3-VL Instruct để phân tích và viết mô tả tiếng Anh, sau đó dùng [LCM DreamShaper v7 INT8](https://huggingface.co/OpenVINO/LCM_Dreamshaper_v7-int8-ov) qua OpenVINO GenAI để tạo hình. Tệp tải từ Hugging Face nằm ở `models/` (khoảng 1,05 GB), tách khỏi Git và dữ liệu dự án. Lệnh tải kiểm tra các tệp đã có trước khi tải lại. Các mô hình chạy trên máy sau bước cài đặt. Không cần khóa API hay dịch vụ trả phí.
 

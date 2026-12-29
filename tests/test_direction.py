@@ -3,13 +3,11 @@ from PIL import Image, ImageDraw
 from app.modules import direction
 
 
-def test_skill_takes_precedence_over_example_passage():
-    topic = direction.grounded_topic("IELTS LISTENING", "", {"central_visual_idea":"urban development"})
-    assert topic["conflict"] and topic["concept"] is None
-    prompt = direction.art_prompt(topic,"a city park","isometric","",{"left":.1})
-    assert "headphones" in prompt and "city park" not in prompt
-    reading = direction.grounded_topic("IELTS Reading", "", "exploring an open book")
-    assert not reading["conflict"] and "book" in reading["concept"]
+def test_reference_styling_keeps_visual_metaphor():
+    brief = "a straight path bending into a public park with benches"
+    for style in ("auto","isometric","flat","watercolor"):
+        prompt = direction.art_prompt(brief,style,"pastel",{"left":.1})
+        assert brief in prompt and "pastel" in prompt
 
 
 def test_reference_layout_is_measured_per_file(tmp_path):

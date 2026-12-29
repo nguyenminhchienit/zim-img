@@ -196,7 +196,7 @@ def concepts(req, pid, options, tracker):
         step["version"] = options.version
     with tracker.stage("plan", 32) as step:
         if auto:
-            proposed = analysis.propose(pid,req,options.title)
+            proposed = analysis.propose(pid,req)
             analysis.choose(pid,proposed["id"],0,req)
             with db(req) as conn:
                 active,plan,position,settings,approved = current_choice(conn,pid)
@@ -206,22 +206,30 @@ def concepts(req, pid, options, tracker):
             raise HTTPException(409, "Cấu hình thương hiệu đã thay đổi.")
         tracker.link(step,plan["id"],not auto)
         step["position"] = position
-        return content["result"],plan["result"]["concepts"][position],approved
+        concept = plan["result"]["concepts"][position]
+        step["concept"] = concept
+        step["evidence"] = content["result"][concept["basis"]]
+        return content["result"],concept,approved
 
 
 def prepare_prompt(req,pid,step,topic,cfg,approved):
-    payload = {"subject":topic,"style":cfg.get("illustration_style",""),
-               "reference":step.get("reference"),
-               "palette":cfg["colors"][:8],"rules":(cfg["rules"]+list(approved.values()))[:12]}
+    payload = dict(topic)
+    if cfg["colors"]:
+        payload["palette"] = cfg["colors"][:8]
+    rules = cfg["rules"]+list(approved.values())
+    if rules:
+        payload["style_guidance"] = rules[:12]
     if len(json.dumps(payload,ensure_ascii=False))>12000:
         raise HTTPException(422,"Hãy rút gọn mô tả hoặc quy tắc minh họa.")
     response = inference.run(req,pid,"brief",{"brand":step["version"]},
-        "The cover title and primary subject take priority over all examples. Show the skill taught, "
-        "not incidental topics from a test passage. Start with a recognizable object for this title. "
-        "Translate the central visual and its transformation into concrete English imagery for a diffusion model. "
-        "Follow illustration style and palette. Describe art only. Omit layout, words, lettering, "
-        "typography, brand marks, signatures, book covers and mockups.",payload)
-    return response["id"], response["result"]["prompt"]
+        "Convert the concept to a concrete scene. Write three short noun phrases in English, 8 words each. "
+        "In specific_place_or_object name a specific familiar place or object, like a beach, mountain, "
+        "park, bridge or a violin. In physical_feature_and_shape describe a real part of that place "
+        "or object which takes the shape in the concept. In visible_details list small visual cues. "
+        "No symbolism, abstract language, text or branding.",payload)
+    scene = response["result"]
+    step["scene"] = scene
+    return response["id"], ", ".join(scene[k] for k in inference.Brief.model_fields)
 
 
 def execute(req, pid, job_id, options, seed):
@@ -234,25 +242,21 @@ def execute(req, pid, job_id, options, seed):
                    else brand.Brand().model_dump())
         manual = options.mode=="illustration"
         if manual:
-            topic,approved = options.prompt,{}
+            topic,approved = {"illustration_prompt":options.prompt},{}
         else:
             book,concept,approved = concepts(req,pid,options,tracker)
-            topic = {k:concept[k] for k in ("central_visual_idea","transformation","illustration_prompt")}
+            topic = {k:concept[k] for k in ("central_visual_idea","transformation","visual_metaphor","illustration_prompt")}
+            topic["excerpt_topic"] = book["topic"]
+        if options.focus:
+            topic["optional_detail"] = options.focus
         with tracker.stage("brief", 45) as step:
             step["version"] = options.version
             profile = direction.measure(state.root/"files"/options.reference) if options.reference else None
             if profile:
                 step["reference"] = dict(profile, asset=options.reference)
-            subtitle = options.subtitle if options.subtitle is not None else ("" if manual else book["subtitle"])
-            topic = direction.grounded_topic(options.title,subtitle,topic,options.focus)
-            if not topic["primary_subject"] and options.title.casefold() in item["title"].casefold():
-                topic = direction.grounded_topic(item["title"],subtitle,topic["concept"],options.focus)
-            step["title"] = options.title
-            step["subject"] = topic["primary_subject"]
-            step["conflict"] = topic["conflict"]
             run,brief = prepare_prompt(req,pid,step,topic,cfg,approved)
             tracker.link(step, run)
-            prompt = direction.art_prompt(topic,brief,options.style,cfg.get("illustration_style",""),profile)
+            prompt = direction.art_prompt(brief,options.style,cfg.get("illustration_style",""),profile)
         with tracker.stage("illustration", 57) as step:
             engine = state.images
             timeout = max(5,min(900,int(os.getenv("IMAGE_TIMEOUT","240"))))
@@ -284,14 +288,9 @@ def execute(req, pid, job_id, options, seed):
                 title = options.title or book["title"]
                 if title.casefold() in ("chưa rõ","unknown"):
                     title = item["title"]
-                if (profile and options.style=="isometric" and direction.anchor(title)[0].startswith("over-ear")
-                        and not any(r.get("role") in ("illustration","decoration") for r in cfg["regions"])):
-                    profile["stage"] = documents.store(req,"art","sound-stage.png",direction.audio_stage(),pid)["id"]
-                    step["decoration"] = profile["stage"]
+                subtitle = options.subtitle if options.subtitle is not None else book["subtitle"]
                 scene,png,warnings = composition.compose(state.root,cfg,options.version,options.ratio,
                                                           title,subtitle,art["id"],options.font,profile)
-                if topic["conflict"]:
-                    warnings.append("Concept cũ thiếu dấu hiệu của kỹ năng trong tiêu đề. Đã ưu tiên chủ thể theo tên sách.")
                 step.update(width=scene.width,height=scene.height,layers=len(scene.layers))
             with tracker.stage("validation",91) as step:
                 if scene.width<1240 or scene.height<=scene.width:

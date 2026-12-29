@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..db import db, now, project
-from . import brand, documents, inference, direction
+from . import brand, documents, inference
 
 router = APIRouter(prefix="/projects/{pid}/analysis", tags=["Book analysis"])
 
@@ -101,7 +101,7 @@ def log(pid: int, run: int, request: Request):
 @router.post("/content")
 def analyze_content(pid: int, data: ContentRequest, request: Request):
     with db(request) as conn:
-        title = project(conn, pid)["title"]
+        project(conn, pid)
         pdf, pages = documents.selected_pages(conn, pid)
     inputs = content_inputs(pdf, pages)
     if not pdf or data.pdf != pdf or data.pages != inputs["pages"] or any(n < 2 for n in data.pages):
@@ -113,9 +113,8 @@ def analyze_content(pid: int, data: ContentRequest, request: Request):
     return inference.run(request, pid, "content", inputs,
         "Phân tích các trang nội dung. Trích tên sách, phụ đề (chuỗi rỗng nếu thiếu), chủ đề, "
         "người đọc, mục tiêu học, điểm nổi bật cụ thể và khái niệm gợi hình. "
-        "Tên dự án là gợi ý chính về kỹ năng cần học. Không nhầm nội dung một đề bài, "
-        "ví dụ hoặc mục lục với chủ đề toàn sách. Nếu tài liệu mâu thuẫn, nêu rõ trong highlights. "
-        "Giữ nguyên tên sách. Khi không đủ bằng chứng ghi Chưa rõ.", {"project_title":title,"pages":pages})
+        "Phân biệt chủ đề đoạn đọc thử với mục tiêu toàn sách. Nêu chi tiết có thật trong đoạn "
+        "đọc thử làm căn cứ cho hình minh họa. Khi không đủ bằng chứng ghi Chưa rõ.", {"pages":pages})
 
 
 @router.post("/identity")
@@ -146,7 +145,7 @@ def review(pid: int, run: int, index: int, data: Review, request: Request):
 
 
 @router.post("/plan")
-def propose(pid: int, request: Request, cover_title: str = ""):
+def propose(pid: int, request: Request):
     with db(request) as conn:
         _, content, _, settings, approved, inputs = context(conn, pid)
         if not content:
@@ -155,16 +154,13 @@ def propose(pid: int, request: Request, cover_title: str = ""):
         names = {a["id"]: a["name"] for a in settings["assets"]}
         cfg["fonts"] = [names[key] for key in cfg["fonts"]]
         cfg["logo"] = names.get(cfg["logo"])
-        title = cover_title.strip() or project(conn, pid)["title"]
-    payload = {"cover_title":title, "visual_subject":direction.anchor(title)[0],
-               "book": content["result"], "brand_settings": cfg, "confirmed_rules": list(approved.values())}
+    book = {k:v for k,v in content["result"].items() if k not in ("title","subtitle")}
+    payload = {"book": book, "brand_settings": cfg, "confirmed_rules": list(approved.values())}
     if len(json.dumps(payload, ensure_ascii=False)) > 10000:
         raise HTTPException(422, "Ngữ cảnh quá dài. Hãy rút gọn quy tắc và cấu hình thương hiệu.")
     return inference.run(request, pid, "plan", inputs,
-        "Ưu tiên cover_title và visual_subject. Nếu ngữ liệu chỉ là đề bài minh họa, tuyệt đối không "
-        "dùng chủ đề của đề bài thay cho kỹ năng trong tiêu đề. "
-        "Đề xuất 2 concept bằng tiếng Việt. Concept đầu diễn tả mục tiêu học, concept sau diễn tả "
-        "một hoạt động trong sách. Dùng hai chủ thể khác nhau, hai lý do khác nhau. "
+        "Đề xuất 2 concept bằng tiếng Việt, mỗi concept dựa vào một chi tiết cụ thể trong "
+        "phân tích đoạn đọc thử. Dùng hai chủ thể khác nhau, hai lý do khác nhau. "
         "Không vẽ cuốn sách, bàn học hay người đang học. Tìm ẩn dụ từ hành động hoặc kỹ năng "
         "cụ thể được dạy. Mô tả sự biến đổi của cùng một đường nét giữa hai trạng thái. "
         "Mỗi concept dùng MỘT hình ảnh trung tâm với "

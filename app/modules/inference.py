@@ -63,7 +63,9 @@ class Plan(Output):
 
 
 class Brief(Output):
-    prompt: Text
+    specific_place_or_object: Text
+    physical_feature_and_shape: Text
+    visible_details: Text
 
 
 SCHEMAS = {"content": Content, "identity": Identity, "plan": Plan, "brief": Brief}

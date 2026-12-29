@@ -118,21 +118,12 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key, profile=N
     default_art = ((w-side)/2,h-side-margin,side,side)
     if profile:
         default_art = (.04*w,profile["art_top"]*h,.92*w,(profile["bottom"]-profile["art_top"])*h)
-        if profile.get("stage"):
-            with Image.open(root/"files"/profile["stage"]) as platform:
-                stage=ImageOps.contain(platform.convert("RGBA"),(w,round(h*.62)),Image.Resampling.LANCZOS)
-            px,py=(w-stage.width)//2,round(h*profile["bottom"])-stage.height
-            sheet.paste(stage,(px,py),stage)
-            add("image",px,py,*stage.size,key=profile["stage"])
-            default_art=(px+stage.width*.1875,py+stage.height*.03,stage.width*.625,stage.height*.70)
     left, top, aw, ah = box("illustration",default_art)
     if min(aw,ah) < 1:
         raise LayoutError("Vùng minh họa quá nhỏ.")
     with Image.open(root/"files"/key) as image:
         artwork = ImageOps.contain(image.convert("RGBA"),(aw,ah),Image.Resampling.LANCZOS)
     ax,ay = left+(aw-artwork.width)//2,top+(ah-artwork.height)//2
-    if profile and profile.get("stage"):
-        ay=top+ah-artwork.height
     sheet.paste(artwork, (ax,ay), artwork)
     add("illustration",ax,ay,*artwork.size,key=key)
 
