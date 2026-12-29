@@ -65,6 +65,15 @@ export async function showEditor(id,logId){
       </div>
     </div>`
   const canvas=new fabric.Canvas('canvas',{selection:false,preserveObjectStacking:true,backgroundColor:$('#background').value})
+  let end=scene?.gradient_end
+  function applyBackground(){
+    const color=$('#background').value
+    canvas.backgroundColor=end?new fabric.Gradient({type:'linear',gradientUnits:'pixels',
+      coords:{x1:0,y1:0,x2:w/(1+w*w/(h*h))*2,y2:h/(1+h*h/(w*w))*2},
+      colorStops:[{offset:0,color},{offset:1,color:end}]}):color
+    canvas.requestRenderAll()
+  }
+  applyBackground()
   const active=()=>canvas.getActiveObject()
   const dirty=()=>{state.dirty=true}
   function layerList(){
@@ -73,7 +82,7 @@ export async function showEditor(id,logId){
       ${icon(o.role==='logo'||o.role==='illustration'||o.role==='image'?'image':o.role==='decoration'?'shapes':'type',15)}
       <span>${names[o.role]} ${o.text?'· '+esc(o.text):''}</span></button>
       <button title="${o.locked?'Mở khóa lớp':'Khóa lớp'}" data-lock="${i}">${o.locked?'Mở khóa':'Khóa'}</button>
-      </div>`).reverse().join('')+`<div class="row"><small>Nền · ${canvas.backgroundColor}</small></div>`
+      </div>`).reverse().join('')+`<div class="row"><small>Nền · ${$('#background').value}${end?' → '+end:''}</small></div>`
   }
   function lock(o,flag){
     o.set({locked:flag,selectable:!flag,evented:!flag,editable:!flag})
@@ -169,7 +178,7 @@ export async function showEditor(id,logId){
   $('#font').onchange=e=>setProp('fontFamily',family(e.target.value))
   $('#size').onchange=e=>setProp('fontSize',Math.min(600,Math.max(1,Number(e.target.value))))
   $('#color').oninput=e=>setProp('fill',e.target.value)
-  $('#background').oninput=e=>{canvas.backgroundColor=e.target.value;canvas.requestRenderAll();dirty();layerList()}
+  $('#background').oninput=()=>{end=null;applyBackground();dirty();layerList()}
   $('#ratio').onchange=e=>{
     const ratio=Number(e.target.value)
     const height=ratio<1?1240/ratio:Math.min(1200,2400/ratio)
@@ -180,7 +189,7 @@ export async function showEditor(id,logId){
       o.setCoords()
     }
     w=width;h=Math.round(height)
-    fit();dirty()
+    applyBackground();fit();dirty()
   }
   if($('#guide'))$('#guide').onchange=e=>{
     $('#guides').innerHTML=e.target.checked?cfg.regions.map(r=>
@@ -188,9 +197,9 @@ export async function showEditor(id,logId){
   }
   function serialize(){
     canvas.discardActiveObject()
-    return {width:w,height:h,background:canvas.backgroundColor,version:brand.version,
+    return {width:w,height:h,background:$('#background').value,gradient_end:end,version:brand.version,
       layers:[{type:'background',id:'background',x:0,y:0,width:w,height:h,sx:1,sy:1,
-        locked:true,opacity:1,rotation:0,z_index:0,color:canvas.backgroundColor,content:canvas.backgroundColor},
+        locked:true,opacity:1,rotation:0,z_index:0,color:$('#background').value,content:$('#background').value},
         ...canvas.getObjects().map((o,i)=>({
           id:o.uid,type:o.role,z_index:i+1,rotation:o.angle,opacity:o.opacity,locked:o.locked,
           x:o.left,y:o.top,width:o.width,height:o.height,sx:o.scaleX,sy:o.scaleY,
@@ -275,7 +284,23 @@ export async function showEditor(id,logId){
           modal('Tạo ảnh AI','<p>Chưa cấu hình khóa API. Nhờ quản trị viên đặt OPENAI_API_KEY trong tệp .env và khởi động lại máy chủ. Bạn vẫn có thể thêm chữ và dùng ảnh tham chiếu.</p>')
           break
         }
-        illustrationDialog(id,{...info,version:brand.version},concept,key=>picture(key,true))
+        const title=canvas.getObjects().filter(o=>o.role==='title'||o.uid==='text').map(o=>o.text).join(' ')||p.title
+        illustrationDialog(id,{...info,version:brand.version,title,refs},concept,async key=>{
+          const old=canvas.getObjects().find(o=>o.role==='illustration'&&!o.locked)
+          await picture(key,true)
+          if(old){
+            const obj=active(),index=canvas.getObjects().indexOf(old)
+            const scale=Math.min(old.getScaledWidth()/obj.width,old.getScaledHeight()/obj.height)
+            obj.scale(scale)
+            obj.set({left:old.left+(old.getScaledWidth()-obj.getScaledWidth())/2,
+              top:old.top+old.getScaledHeight()-obj.getScaledHeight()})
+            obj.setCoords()
+            canvas.moveObjectTo(obj,index)
+            old.set({opacity:0})
+            layerList()
+            canvas.requestRenderAll()
+          }
+        })
     }
     layerList()
     canvas.requestRenderAll()

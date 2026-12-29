@@ -10,3 +10,4 @@ fonttools[woff]==4.68.0
 httpx==0.28.1
 pytest==8.4.2
 openvino-genai==2026.3.1.0
+onnxruntime>=1.20,<2

@@ -14,7 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..db import connect, db, now, project
-from . import analysis, brand, composition, documents, inference, logs, providers, quality
+from . import analysis, brand, composition, direction, documents, inference, logs, providers, quality
 
 router = APIRouter(prefix="/projects/{pid}/jobs", tags=["Generation jobs"])
 
@@ -33,6 +33,10 @@ class Options(BaseModel):
     pages: list[int] = Field(default_factory=list, max_length=60)
     content_only: bool = False
     references: list[str] = Field(default_factory=list, max_length=6)
+    reference: str | None = None
+    focus: str = Field(default="", max_length=500)
+    style: Literal["auto","isometric","flat","watercolor"] = "auto"
+    seed: int | None = Field(default=None, ge=0, le=2147483647)
     permitted: bool = False
     prompt: str = Field(default="", max_length=3000)
     paid: bool = False
@@ -64,7 +68,13 @@ def submit(pid: int, options: Options, request: Request):
         raise HTTPException(422, "Bạn cần xác nhận trước khi dùng dịch vụ có phí.")
     with db(request) as conn:
         conn.execute("BEGIN IMMEDIATE")
-        project(conn, pid)
+        item = project(conn, pid)
+        options.title = options.title or item["title"]
+        if options.reference:
+            if not options.permitted or not conn.execute(
+                "SELECT 1 FROM assets WHERE id=? AND project_id=? AND kind='reference'",
+                (options.reference,pid)).fetchone():
+                raise HTTPException(422, "Hãy xác nhận quyền sử dụng bìa mẫu thuộc dự án này.")
         snapshot = brand.current(conn)
         if snapshot["version"] != options.version:
             raise HTTPException(409, "Thương hiệu đã thay đổi. Hãy tải lại trang.")
@@ -89,7 +99,7 @@ def submit(pid: int, options: Options, request: Request):
                 raise HTTPException(422, "Chưa xác nhận quyền sử dụng ảnh.")
         elif not options.prompt:
             raise HTTPException(422, "Hãy nhập mô tả hình minh họa.")
-        seed = secrets.randbelow(2**31)
+        seed = options.seed if options.seed is not None else secrets.randbelow(2**31)
         settings = dict(options.model_dump(), seed=seed, provider=state.images.name, model=state.images.model)
         stamp = now()
         try:
@@ -186,7 +196,7 @@ def concepts(req, pid, options, tracker):
         step["version"] = options.version
     with tracker.stage("plan", 32) as step:
         if auto:
-            proposed = analysis.propose(pid,req)
+            proposed = analysis.propose(pid,req,options.title)
             analysis.choose(pid,proposed["id"],0,req)
             with db(req) as conn:
                 active,plan,position,settings,approved = current_choice(conn,pid)
@@ -201,10 +211,13 @@ def concepts(req, pid, options, tracker):
 
 def prepare_prompt(req,pid,step,topic,cfg,approved):
     payload = {"subject":topic,"style":cfg.get("illustration_style",""),
+               "reference":step.get("reference"),
                "palette":cfg["colors"][:8],"rules":(cfg["rules"]+list(approved.values()))[:12]}
     if len(json.dumps(payload,ensure_ascii=False))>12000:
         raise HTTPException(422,"Hãy rút gọn mô tả hoặc quy tắc minh họa.")
     response = inference.run(req,pid,"brief",{"brand":step["version"]},
+        "The cover title and primary subject take priority over all examples. Show the skill taught, "
+        "not incidental topics from a test passage. Start with a recognizable object for this title. "
         "Translate the central visual and its transformation into concrete English imagery for a diffusion model. "
         "Follow illustration style and palette. Describe art only. Omit layout, words, lettering, "
         "typography, brand marks, signatures, book covers and mockups.",payload)
@@ -227,10 +240,19 @@ def execute(req, pid, job_id, options, seed):
             topic = {k:concept[k] for k in ("central_visual_idea","transformation","illustration_prompt")}
         with tracker.stage("brief", 45) as step:
             step["version"] = options.version
+            profile = direction.measure(state.root/"files"/options.reference) if options.reference else None
+            if profile:
+                step["reference"] = dict(profile, asset=options.reference)
+            subtitle = options.subtitle if options.subtitle is not None else ("" if manual else book["subtitle"])
+            topic = direction.grounded_topic(options.title,subtitle,topic,options.focus)
+            if not topic["primary_subject"] and options.title.casefold() in item["title"].casefold():
+                topic = direction.grounded_topic(item["title"],subtitle,topic["concept"],options.focus)
+            step["title"] = options.title
+            step["subject"] = topic["primary_subject"]
+            step["conflict"] = topic["conflict"]
             run,brief = prepare_prompt(req,pid,step,topic,cfg,approved)
             tracker.link(step, run)
-            prompt = ("Original editorial illustration, " + brief +
-                      ". Single focal point, clean edges, unlettered, no text, no logo, no watermark.")
+            prompt = direction.art_prompt(topic,brief,options.style,cfg.get("illustration_style",""),profile)
         with tracker.stage("illustration", 57) as step:
             engine = state.images
             timeout = max(5,min(900,int(os.getenv("IMAGE_TIMEOUT","240"))))
@@ -247,7 +269,12 @@ def execute(req, pid, job_id, options, seed):
                     if not exc.transient or attempt>=retries:
                         raise
                     time.sleep(2**attempt)
-            art = documents.store(req,"art","illustration.png",output.image,pid)
+            image = output.image
+            if profile:
+                image,step["cutout"] = direction.isolate(image)
+                if step["cutout"]:
+                    step["original"] = documents.store(req,"art","original.png",output.image,pid)["id"]
+            art = documents.store(req,"art","illustration.png",image,pid)
             step.update(metadata=output.metadata,cost_usd=output.cost_usd,asset=art["id"])
             with db(req) as conn:
                 art_log = logs.record(conn,pid,"ai",prompt,options.version,preview=art["id"])
@@ -257,9 +284,14 @@ def execute(req, pid, job_id, options, seed):
                 title = options.title or book["title"]
                 if title.casefold() in ("chưa rõ","unknown"):
                     title = item["title"]
-                subtitle = options.subtitle if options.subtitle is not None else book["subtitle"]
+                if (profile and options.style=="isometric" and direction.anchor(title)[0].startswith("over-ear")
+                        and not any(r.get("role") in ("illustration","decoration") for r in cfg["regions"])):
+                    profile["stage"] = documents.store(req,"art","sound-stage.png",direction.audio_stage(),pid)["id"]
+                    step["decoration"] = profile["stage"]
                 scene,png,warnings = composition.compose(state.root,cfg,options.version,options.ratio,
-                                                          title,subtitle,art["id"],options.font)
+                                                          title,subtitle,art["id"],options.font,profile)
+                if topic["conflict"]:
+                    warnings.append("Concept cũ thiếu dấu hiệu của kỹ năng trong tiêu đề. Đã ưu tiên chủ thể theo tên sách.")
                 step.update(width=scene.width,height=scene.height,layers=len(scene.layers))
             with tracker.stage("validation",91) as step:
                 if scene.width<1240 or scene.height<=scene.width:

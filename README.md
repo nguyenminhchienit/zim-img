@@ -69,6 +69,10 @@ Phân tích, nhận diện và đề xuất concept dùng `http://127.0.0.1:1143
 
 ## Tạo bìa tự động với mô hình miễn phí
 
+**Chọn bìa mẫu cho từng lần tạo.** Nếu dự án có ảnh tham chiếu, chọn một mẫu mà bạn được phép sử dụng hoặc chọn **Không dùng**. Tùy chọn này hoạt động ngay cả khi đã có concept. Ứng dụng đo màu nền, khoảng lề, cỡ chữ và vùng minh họa trên ảnh đã chọn. Tệp ảnh gốc không được chuyển tới bộ sinh ảnh. Chọn thêm phong cách minh họa (ví dụ **Mô hình 3D đẳng cự**) và nhập chủ thể nếu cần. Cấu hình màu và vùng bố cục đã lưu được ưu tiên. Những phép đo trong lần tạo này không trở thành quy luật thương hiệu.
+
+Khi chỉ có vài trang bài tập, xem lại tiêu đề dự án và mục **Chủ thể chính**. Tên kỹ năng trong tiêu đề được ưu tiên hơn ví dụ đơn lẻ trên trang PDF. Nhập chủ thể cụ thể nếu cần ghi đè ý tưởng cũ. Bản cập nhật sử dụng mô hình tách nền U²-NetP cho hình minh họa mới. Cập nhật gói trong `requirements.txt` và chạy lại `download_model.py` để lấy tệp nhỏ này.
+
 Mặc định dùng Qwen3-VL Instruct để phân tích và viết mô tả tiếng Anh, sau đó dùng [LCM DreamShaper v7 INT8](https://huggingface.co/OpenVINO/LCM_Dreamshaper_v7-int8-ov) qua OpenVINO GenAI để tạo hình. Tệp tải từ Hugging Face nằm ở `models/` (khoảng 1,05 GB), tách khỏi Git và dữ liệu dự án. Lệnh tải kiểm tra các tệp đã có trước khi tải lại. Các mô hình chạy trên máy sau bước cài đặt. Không cần khóa API hay dịch vụ trả phí.
 
 1. Trong **Thương hiệu**, tải phông có đủ ký tự cần dùng, logo, bảng màu và tỷ lệ dọc. Ba màu đầu dùng cho nền, chữ và chi tiết trang trí. Nhập phong cách minh họa. Với vùng bố cục, chọn vai trò của từng lớp nếu muốn chỉ định vị trí. Lưu phiên bản. Cấu hình chưa có logo sẽ bỏ qua lớp đó và hiện cảnh báo. Phông hệ thống được dùng khi chưa tải phông. Đây là cách dàn trang mặc định của công cụ, độc lập với quy chuẩn thương hiệu.

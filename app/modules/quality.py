@@ -43,6 +43,7 @@ class Scene(BaseModel):
     width: int = Field(ge=200, le=5000)
     height: int = Field(ge=200, le=5000)
     background: Hex
+    gradient_end: Hex | None = None
     layers: list[Layer] = Field(max_length=100)
     version: int = Field(ge=0)
 

@@ -1,5 +1,12 @@
 .generator{display:grid;grid-template-columns:minmax(340px,.85fr) minmax(0,1.25fr);gap:22px;align-items:start}
 .generator .panel{gap:15px}
+.refChoice{min-width:0;padding:10px 0;border:0;margin:0}
+.refChoice legend{font-weight:600}
+.referenceStrip{display:flex;gap:10px;overflow:auto;padding-bottom:10px}
+.referenceStrip label:not(.row){flex:none;display:flex;align-items:center;justify-content:center;position:relative;flex-direction:column;width:90px;border:1px solid var(--line);border-radius:9px;padding:8px 6px;font-size:11px;cursor:pointer}
+.referenceStrip label:has(:checked){border-color:var(--blue);background:var(--soft);color:var(--blue)}
+.referenceStrip input{position:absolute;top:6px;left:6px;margin:0;width:15px;accent-color:var(--blue)}
+.referenceStrip img{height:78px;max-width:70px;object-fit:contain}
 .generator .brandLogo{width:90px;height:44px;object-fit:contain}
 .brief{background:#f2f6ff;padding:14px 16px;border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .brief strong{color:#315bd5}

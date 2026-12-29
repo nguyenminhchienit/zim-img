@@ -15,12 +15,30 @@ const progress=j=>`<div class="row between"><strong>${stages[j.step]}</strong><s
   <progress max="100" value="${j.progress}" aria-label="Tiến trình"></progress>`
 const button=(id,type,text)=>`<a class="button" href="${fileUrl(id)}" download="${type}.png">${icon('download')}${text}</a>`
 
+function directionFields(refs){
+  return `<label>Chủ thể chính <small>Để trống để tự chọn theo tiêu đề</small>
+    <input name="focus" maxlength="500" placeholder="Ví dụ: tai nghe ôm lấy sóng âm"></label>
+    ${refs.length?`<fieldset class="refChoice"><legend>Bìa mẫu cho lần tạo này</legend>
+    <div class="referenceStrip">${refs.map((f,i)=>`<label><input type="radio" name="reference" value="${f.id}" required>
+    <img src="${fileUrl(f.id)}" alt="${esc(f.name)}"><span>Bìa ${i+1}</span></label>`).join('')}
+    <label><input type="radio" name="reference" value="" required>${icon('x',22)}<span>Không dùng</span></label></div>
+    <small>Chọn một bìa bạn được phép dùng để lấy màu nền, vị trí chữ và vùng minh họa. Cấu hình thương hiệu đã lưu được ưu tiên.</small></fieldset>`:''}
+    <label>Phong cách minh họa<select name="style"><option value="auto">Theo cấu hình thương hiệu</option>
+    <option value="isometric">Mô hình 3D đẳng cự</option><option value="flat">Đồ họa phẳng</option>
+    <option value="watercolor">Màu nước</option></select></label>`
+}
+function artInputs(data){
+  const reference=data.get('reference')||null
+  return {focus:data.get('focus'),style:data.get('style'),reference,permitted:!!reference||data.has('permission')}
+}
 export function illustrationDialog(id,info,concept,insert){
-  modal('Tạo ảnh minh họa',`<label>Mô tả hình ảnh<textarea name="prompt" rows="5" required maxlength="3000">${esc(concept?.illustration_prompt)}</textarea></label>
+  modal('Tạo ảnh minh họa',`<label>Tiêu đề<input required name="title" maxlength="180" value="${esc(info.title)}"></label>
+    <label>Mô tả hình ảnh<textarea name="prompt" rows="3" required maxlength="3000">${esc(concept?.illustration_prompt||info.title)}</textarea></label>
+    ${directionFields(info.refs)}
     <p>${esc(info.model)} · Tạo một lớp ảnh riêng, không kèm tiêu đề và logo.</p>
     ${consent(info)}<div id="miniProgress" class="stack"></div>`,cancel+primary('Tạo ảnh','sparkles'))
   onSubmit(async data=>{
-    const j=await api(jobPath(id),{mode:'illustration',prompt:data.get('prompt'),version:info.version,paid:data.has('paid')})
+    const j=await api(jobPath(id),{mode:'illustration',prompt:data.get('prompt'),title:data.get('title'),...artInputs(data),version:info.version,paid:data.has('paid')})
     const box=$('#miniProgress')
     // A background job survives dialog dismissal or navigation.
     dialog.oncancel=null
@@ -60,7 +78,7 @@ export async function showGeneration(id,requested){
         <form class="panel stack" id="build">
         <h2>Thông tin bìa</h2>
         ${selected?`<div class="brief"><strong>Concept ${analysis.selected+1} đã chọn</strong>
-          <p>${esc(selected.central_visual_idea)}</p></div>`:
+          <p>${esc(selected.central_visual_idea)}</p><small>Tiêu đề và chủ thể bạn nhập được ưu tiên nếu concept lệch nội dung.</small></div>`:
           pages.length?`<div class="brief"><strong>Quy trình tự động từ PDF</strong>
           <p>Phân tích trang ${pages.join(', ')} và dùng concept đầu tiên đạt kiểm tra. Có thể tự chọn trong mục <a href="#analysis/${id}" class="sourceLink">Phân tích sách</a>.</p></div>
           <details><summary>Xem lại văn bản đã chọn</summary>${analysis.pages.map(p=>`<h3>Trang ${p.page}</h3><p class="pre">${esc(p.text)}</p>`).join('')}</details>
@@ -71,8 +89,9 @@ export async function showGeneration(id,requested){
             <label class="agree"><input type="checkbox" name="permission"> Tôi có quyền phân tích các ảnh này.</label></details>`:''}`:
           `<div class="brief"><p>${pdf?'Trích xuất trang nội dung trước khi tạo bìa.':'Tải lên PDF đọc thử để bắt đầu.'}</p>
           <a class="sourceLink" href="#${pdf?'analysis':'project'}/${id}">${pdf?'Chọn trang nội dung':'Thêm PDF'} →</a></div>`}
-        <label>Tiêu đề<input name="title" required maxlength="180" value="${esc(analysis.content?.result.title&&analysis.content.result.title!=='Chưa rõ'?analysis.content.result.title:project.title)}"></label>
+        <label>Tiêu đề<input name="title" required maxlength="180" value="${esc(project.title)}"></label>
         <label>Phụ đề<input name="subtitle" maxlength="300" placeholder="Tùy chọn" value="${esc(analysis.content?.result.subtitle)}"></label>
+        ${directionFields(refs)}
         <label>Tỷ lệ dọc<select name="ratio">
         ${ratios.length?ratios.map(r=>`<option value="${r.i}">${esc(r.name)} · 1240 × ${Math.max(1241,Math.round(1240*r.height/r.width))} px</option>`).join(''):
         `<option value="">${cfg.ratios.length?'Cần bổ sung tỷ lệ dọc':'Mặc định · 1240 × 1860 px'}</option>`}</select></label>
@@ -102,7 +121,7 @@ export async function showGeneration(id,requested){
       const j=await api(jobPath(id),{mode:selected?'selected':'automatic',version:brand.version,
         title:data.get('title'),subtitle:data.get('subtitle'),ratio:data.get('ratio')===''?null:Number(data.get('ratio')),
         font:data.get('font')||null,plan:analysis.plan?.id,position:analysis.selected,pdf:pdf?.id,
-        pages,content_only:data.has('content'),references,permitted:data.has('permission'),paid:data.has('paid')})
+        pages,content_only:data.has('content'),references,...artInputs(data),paid:data.has('paid')})
       go('generate/'+id+'/'+j.id)
     }catch(err){$('.alert',form).textContent=err.message;b.disabled=false}
   }
@@ -142,7 +161,10 @@ export async function showGeneration(id,requested){
       if(!box.isConnected)return
       if(!populated && job.settings.mode!=='illustration'){
         const options=job.settings
-        if(options.title)form.elements.title.value=options.title
+        if(options.style)form.elements.style.value=options.style
+        if(options.focus&&(requested||options.title===project.title))form.elements.focus.value=options.focus
+        if(options.reference&&form.elements.reference)form.elements.reference.value=options.reference
+        if(requested&&options.title)form.elements.title.value=options.title
         if(options.subtitle!=null)form.elements.subtitle.value=options.subtitle
         if(options.version===brand.version){
           if(options.ratio!=null)form.elements.ratio.value=String(options.ratio)

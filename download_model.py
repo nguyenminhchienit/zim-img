@@ -56,4 +56,13 @@ if __name__ == "__main__":
     response.raise_for_status()
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(fetch, response.json()))
+    mask = OUTPUT.parent / "u2netp.onnx"
+    digest = "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8"
+    if not mask.exists() or hashlib.sha256(mask.read_bytes()).hexdigest()!=digest:
+        model = httpx.get("https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+                          follow_redirects=True, timeout=90)
+        model.raise_for_status()
+        if hashlib.sha256(model.content).hexdigest()!=digest:
+            raise OSError("Invalid U2NetP model")
+        mask.write_bytes(model.content)
     print(OUTPUT)

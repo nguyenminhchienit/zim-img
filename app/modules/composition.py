@@ -74,13 +74,14 @@ def luminance(color):
     return sum(x*c for x, c in zip(linear, (.2126, .7152, .0722)))
 
 
-def compose(root, cfg, version, ratio, title, subtitle, key, font_key):
+def compose(root, cfg, version, ratio, title, subtitle, key, font_key, profile=None):
     w, h = dimensions(cfg, ratio)
     if font_key and font_key not in cfg["fonts"]:
         raise LayoutError("Phông không thuộc phiên bản thương hiệu này.")
     font_key = font_key or next(iter(cfg["fonts"]), None)
     colors = [c["value"] for c in cfg["colors"]]
-    bg = colors[0] if colors else "#f6f4ef"
+    bg = colors[0] if colors else profile["background"] if profile else "#f6f4ef"
+    gradient_end = profile["end"] if profile and not colors else None
     light = luminance(bg)
     ink = max(colors[1:] or ["#121d2a", "#ffffff"], key=lambda c: abs(luminance(c)-light))
     accent = colors[2] if len(colors)>2 else ink
@@ -99,28 +100,48 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key):
         r = regions[role]
         return tuple(round(r[k]*edge/100) for k,edge in zip(("x","y","width","height"),(w,h,w,h)))
 
-    sheet = Image.new("RGB", (w,h), bg)
+    if gradient_end:
+        gradient = Image.new("L",(256,256))
+        gradient.putdata([round((x+y)/2) for y in range(256) for x in range(256)])
+        sheet = ImageOps.colorize(gradient.resize((w,h)),bg,gradient_end)
+    else:
+        sheet = Image.new("RGB", (w,h), bg)
     draw = ImageDraw.Draw(sheet)
     layers = []
     def add(role, x, y, width, height, color=bg, **kw):
-        layers.append(Layer(id=role, type=role, z_index=len(layers), x=x, y=y, width=width,
+        layers.append(Layer(id=kw.pop("id",role), type=role, z_index=len(layers), x=x, y=y, width=width,
                             height=height, color=color, **kw))
     add("background",0,0,w,h,locked=True)
     # The square artwork retains its aspect ratio even on very tall or narrow books.
-    margin = round(w*.075)
+    margin = round(w*(profile["left"] if profile else .075))
     side = min(w-2*margin, round(h*.56))
-    left, top, aw, ah = box("illustration", ((w-side)/2,h-side-margin,side,side))
+    default_art = ((w-side)/2,h-side-margin,side,side)
+    if profile:
+        default_art = (.04*w,profile["art_top"]*h,.92*w,(profile["bottom"]-profile["art_top"])*h)
+        if profile.get("stage"):
+            with Image.open(root/"files"/profile["stage"]) as platform:
+                stage=ImageOps.contain(platform.convert("RGBA"),(w,round(h*.62)),Image.Resampling.LANCZOS)
+            px,py=(w-stage.width)//2,round(h*profile["bottom"])-stage.height
+            sheet.paste(stage,(px,py),stage)
+            add("image",px,py,*stage.size,key=profile["stage"])
+            default_art=(px+stage.width*.1875,py+stage.height*.03,stage.width*.625,stage.height*.70)
+    left, top, aw, ah = box("illustration",default_art)
     if min(aw,ah) < 1:
         raise LayoutError("Vùng minh họa quá nhỏ.")
     with Image.open(root/"files"/key) as image:
-        artwork = ImageOps.contain(image.convert("RGB"),(aw,ah),Image.Resampling.LANCZOS)
+        artwork = ImageOps.contain(image.convert("RGBA"),(aw,ah),Image.Resampling.LANCZOS)
     ax,ay = left+(aw-artwork.width)//2,top+(ah-artwork.height)//2
-    sheet.paste(artwork, (ax,ay))
+    if profile and profile.get("stage"):
+        ay=top+ah-artwork.height
+    sheet.paste(artwork, (ax,ay), artwork)
     add("illustration",ax,ay,*artwork.size,key=key)
 
     header = min(h-side-margin, round(w*.8))
     logo_h = round(header*.13) if cfg["logo"] else 0
     start = round(header*.11)+logo_h
+    if profile:
+        start = round(h*profile["top"])
+        header = round(max(start+120,top))
     sub_h = round(header*.2) if subtitle else 0
     title_h = round(header*.9)-sub_h-start
     def words(role, text, default, maximum):
@@ -135,24 +156,45 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key):
             draw.text((x,y+i*advance+round(.12*font.size)),line,fill=ink,font=font,anchor="lt")
         add(role,x,y,bw,len(lines)*advance,ink,text="\n".join(lines),font=font_key or "Arial",
             size=font.size,bold=bold)
-    words("title",title,(margin,start,w-2*margin,title_h),round(w*.113))
+    maximum = round(w*profile["size"]) if profile else round(w*.113)
+    parts = title.split(maxsplit=1)
+    if profile and "title" not in regions and len(parts)==2 and parts[0].isupper() and len(parts[0])<=10:
+        first_h=min(round(maximum*1.32),int(title_h*.56))
+        words("title",parts[0],(margin,start,w-2*margin,first_h),maximum)
+        words("text",parts[1],(margin,start+first_h,w-2*margin,title_h-first_h),round(maximum*.65))
+    else:
+        words("title",title,(margin,start,w-2*margin,title_h),maximum)
     words("subtitle",subtitle,(margin,start+title_h,w-2*margin,sub_h),round(w*.046))
     if cfg["logo"]:
-        x,y,lw,lh = box("logo",(margin,round(header*.055),w*.24,logo_h))
+        default_logo=(margin,round(h*.06),w*.30,h*.065) if profile else (margin,round(header*.055),w*.24,logo_h)
+        x,y,lw,lh = box("logo",default_logo)
         if min(lw,lh)<1:
             raise LayoutError("Vùng logo quá nhỏ.")
         with Image.open(root/"files"/cfg["logo"]) as img:
             logo = ImageOps.contain(img.convert("RGBA"),(lw,lh),Image.Resampling.LANCZOS)
+        if profile and "logo" not in regions:
+            pixels=[v for v in logo.getdata() if v[3]>160]
+            if pixels:
+                dark=sum(max(v[:3])<105 for v in pixels)/len(pixels)
+                if dark>.25 and light<.25:
+                    pad=round(w*.009)
+                    plate=(x-pad,y-pad,x+logo.width+pad-1,y+logo.height+pad-1)
+                    draw.rectangle(plate,fill="#ffffff")
+                    add("decoration",x-pad,y-pad,logo.width+pad*2,logo.height+pad*2,
+                        "#ffffff",id="logo-plate",locked=True)
         sheet.paste(logo,(x,y),logo)
         add("logo",x,y,*logo.size,key=cfg["logo"],locked=True)
     x,y,dw,dh = box("decoration",(w-margin-w*.12,header*.07,w*.12,w*.008))
     if min(dw,dh)<1:
         raise LayoutError("Vùng trang trí quá nhỏ.")
-    draw.rectangle((x,y,x+dw-1,y+dh-1),fill=accent)
-    add("decoration",x,y,dw,dh,accent)
-    scene = Scene(width=w,height=h,background=bg,layers=layers,version=version)
+    if not profile or "decoration" in regions:
+        draw.rectangle((x,y,x+dw-1,y+dh-1),fill=accent)
+        add("decoration",x,y,dw,dh,accent)
+    scene = Scene(width=w,height=h,background=bg,gradient_end=gradient_end,layers=layers,version=version)
     for i,a in enumerate(layers[1:],1):
         for b in layers[i+1:]:
+            if (a.id,b.id) in (("logo-plate","logo"),("image","illustration")):
+                continue
             if (max(a.x,b.x)<min(a.x+a.width,b.x+b.width) and
                     max(a.y,b.y)<min(a.y+a.height,b.y+b.height)):
                 warnings.append("Một số lớp chồng nhau. Hãy kiểm tra các vùng bố cục đã gán.")
