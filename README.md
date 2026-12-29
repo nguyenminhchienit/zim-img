@@ -4,12 +4,14 @@
 
 ## Cài đặt trên Windows
 
-Dùng Python 3.12. Mở PowerShell tại thư mục dự án và chạy lần lượt các lệnh sau.
+Dùng Python 3.12 hoặc 3.13 và [Ollama](https://ollama.com/download). Mở PowerShell tại thư mục dự án và chạy lần lượt các lệnh sau. Nếu đã cài Phase 2, giữ lại cơ sở dữ liệu và `.env`, cập nhật các gói trong môi trường ảo và tải mô hình ảnh.
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+ollama pull qwen3-vl:2b-instruct
+.\.venv\Scripts\python.exe download_model.py
 ```
 
 Trước khi khởi động lần đầu, có thể đặt `SEED_EXAMPLES=false` trong `.env` để tạo thư viện trống. Mặc định có 6 dự án mẫu với bìa minh họa dạng ảnh phẳng. Nút **Ẩn dự án mẫu** chỉ thay đổi cách hiển thị trên trình duyệt. Cấu hình thương hiệu ban đầu luôn trống. Biểu tượng ứng dụng, màu giao diện, khổ làm việc ban đầu 800 × 1200 px và các bìa mẫu đều độc lập với nhận diện sách của ZIM.
@@ -65,11 +67,34 @@ Trong **Dự án sách**, mở dự án và chọn **Phân tích sách**. Nếu 
 
 Phân tích, nhận diện và đề xuất concept dùng `http://127.0.0.1:11434/api/chat` và không cần API key. Có thể đặt `OLLAMA_TEXT_MODEL` và `OLLAMA_VISION_MODEL` trong `.env` cho model cục bộ tương thích JSON Schema. Model thị giác phải hỗ trợ ảnh. Tải model bằng Ollama trước khi đổi cấu hình, sau đó khởi động lại FastAPI. Mặc định dùng chung Qwen3-VL cho cả hai. Không tự chuyển sang dịch vụ trả phí khi có lỗi.
 
-## Tạo ảnh AI tùy chọn
+## Tạo bìa tự động với mô hình miễn phí
 
-Các chức năng cục bộ hoạt động khi để trống `OPENAI_API_KEY`. Để bật **Ảnh AI**, đặt khóa trong `.env` và khởi động lại. `OPENAI_IMAGE_MODEL` mặc định là `gpt-image-1`. Tích hợp dùng OpenAI Images API với đầu ra base64, kích thước 1024 × 1536. Việc gọi mô hình phụ thuộc quyền tài khoản, mạng và có thể phát sinh phí.
+Mặc định dùng Qwen3-VL Instruct để phân tích và viết mô tả tiếng Anh, sau đó dùng [LCM DreamShaper v7 INT8](https://huggingface.co/OpenVINO/LCM_Dreamshaper_v7-int8-ov) qua OpenVINO GenAI để tạo hình. Tệp tải từ Hugging Face nằm ở `models/` (khoảng 1,05 GB), tách khỏi Git và dữ liệu dự án. Lệnh tải kiểm tra các tệp đã có trước khi tải lại. Các mô hình chạy trên máy sau bước cài đặt. Không cần khóa API hay dịch vụ trả phí.
 
-Đối với OpenAI, máy chủ chỉ gửi mô tả nhập tại hộp thoại AI cùng chỉ dẫn tạo tranh nền. PDF, ảnh tham chiếu, logo và cấu hình thương hiệu không được tự động gửi đến OpenAI. Mô tả, thời điểm, kết quả hoặc lỗi được lưu cục bộ. Không nhập thông tin bí mật vào mô tả. Không đưa `.env` vào Git.
+1. Trong **Thương hiệu**, tải phông có đủ ký tự cần dùng, logo, bảng màu và tỷ lệ dọc. Ba màu đầu dùng cho nền, chữ và chi tiết trang trí. Nhập phong cách minh họa. Với vùng bố cục, chọn vai trò của từng lớp nếu muốn chỉ định vị trí. Lưu phiên bản. Cấu hình chưa có logo sẽ bỏ qua lớp đó và hiện cảnh báo. Phông hệ thống được dùng khi chưa tải phông. Đây là cách dàn trang mặc định của công cụ, độc lập với quy chuẩn thương hiệu.
+2. Mở dự án, tải PDF và vào **Phân tích sách** để chọn trang, trích xuất và kiểm tra văn bản. Trang đầu luôn bị loại. Với quy trình có duyệt, phân tích nội dung và bìa tham chiếu, xác nhận quy luật rồi chọn concept.
+3. Chọn **Tạo bìa tự động**. Khi đã chọn concept, tác vụ dùng lại kết quả phân tích phù hợp. Nếu chưa chọn, bạn có thể xác nhận các trang đã trích xuất và tùy ý đánh dấu bìa được phép phân tích. Tác vụ sẽ phân tích, lập và chọn concept hợp lệ đầu tiên. Quy luật mới vẫn chờ duyệt. Để dùng chúng, hãy xác nhận, lập lại concept và tạo phiên bản khác.
+4. Kiểm tra tiêu đề, phụ đề, phông, tỷ lệ dọc và nhấn **Tạo bìa**. Tiến độ cập nhật theo các giai đoạn, khoảng 1,8 giây mỗi lần. Có thể đóng trang, trở lại xem lịch sử tác vụ và mở **Nhật ký kỹ thuật** để xem prompt, model, lượt thử, thời gian, token và chi phí API nếu biết. Số 0 USD chỉ phí gọi API, không tính điện và phần cứng.
+5. Tải PNG hoặc mở trình sửa. Ảnh minh họa, logo, tiêu đề, phụ đề, nền và trang trí được quản lý riêng. Chọn lớp để đổi vị trí, kích thước, thứ tự, độ mờ hoặc góc xoay. Nền dùng bộ chọn màu riêng, logo được khóa ban đầu. **Ảnh AI** trong trình sửa cũng dùng nhà cung cấp đang chọn và chỉ tạo một lớp minh họa. Lưu bìa sau khi chỉnh sửa để tạo phiên bản.
+
+Pipeline chỉ truyền mô tả chữ đến model tạo ảnh. Ảnh tham chiếu chỉ dùng ở bước nhận diện. Pillow dàn trang, đo chữ và ghép logo gốc. Trình sửa dùng Fabric.js. Kiểm tra trực quan trước khi in, đặc biệt chữ giả có thể xuất hiện trong ảnh AI và sai khác nhỏ giữa hai bộ dựng chữ. PNG tự động có chiều rộng 1240 px, chiều cao tính theo tỷ lệ dọc đã chọn, mặc định 1860 px. Minh họa gốc 512 × 512 px được nội suy khi ghép. Bìa trước chưa bao gồm gáy, bìa sau hay tràn lề.
+
+| Cấu hình trong `.env` | Ý nghĩa |
+| --- | --- |
+| `IMAGE_PROVIDER=openvino` | Nhà cung cấp cục bộ mặc định. Không tự chuyển sang dịch vụ có phí khi lỗi |
+| `IMAGE_MODEL=LCM_Dreamshaper_v7-int8-ov` | Tên thư mục bộ trọng số OpenVINO tương thích trong `models/` |
+| `IMAGE_DEVICE=CPU` | Thiết bị suy luận. Có thể thử GPU nếu OpenVINO nhận thiết bị và đủ bộ nhớ |
+| `IMAGE_STEPS=5` | Số bước khử nhiễu từ 1 đến 30 |
+| `IMAGE_TIMEOUT=240` | Thời hạn cho mỗi lần tạo ảnh tính bằng giây. Ollama có thời hạn 600 giây cho từng lần gọi |
+| `IMAGE_RETRIES=1` | Số lần thử lại sau lỗi ảnh tạm thời, tối đa 2. Không thử lại lỗi cấu hình |
+
+Chạy một tiến trình Uvicorn. Mỗi dự án chỉ có một tác vụ đang chạy hoặc chờ. Hàng đợi lần lượt xử lý từng tác vụ để giới hạn bộ nhớ. Sau khi khởi động lại, tác vụ bị gián đoạn chuyển thành thất bại để người dùng có thể chạy lại. SQLite lưu trạng thái trong `jobs`, prompt và phản hồi phân tích trong `analyses`, JSON lớp và ảnh xem trước trong `logs`. Mỗi lớp có `id`, `type`, `x`, `y`, `width`, `height`, `sx`, `sy`, `rotation`, `opacity`, `color`, `z_index`, `content`, `locked`. Ảnh và phông trong JSON tham chiếu đến tệp theo ID, do đó cần sao lưu cả thư mục dữ liệu.
+
+## Tùy chọn sử dụng OpenAI
+
+Chỉ đặt `IMAGE_PROVIDER=openai` và `OPENAI_API_KEY` nếu muốn dùng dịch vụ trả phí, rồi khởi động lại. `OPENAI_IMAGE_MODEL` mặc định là `gpt-image-1`. GUI sẽ yêu cầu xác nhận chi phí. API cũ `POST /api/projects/{pid}/generate` vẫn dành riêng cho OpenAI. GUI mới dùng `POST /api/projects/{pid}/jobs` và `GET /api/projects/{pid}/jobs/{job_id}`.
+
+Khi chọn OpenAI, mô tả minh họa có thể chứa thông tin suy ra từ sách, concept, phong cách và bảng màu. Không gửi tệp PDF, logo hay bìa tham chiếu đến nhà cung cấp ảnh. Không nhập thông tin bí mật vào mô tả. Không đưa `.env` vào Git.
 
 ## Cấu trúc và kiểm thử
 
@@ -83,6 +108,9 @@ Các chức năng cục bộ hoạt động khi để trống `OPENAI_API_KEY`. 
 | analysis.py | Điều phối phân tích nội dung, nhận diện, xét duyệt và lựa chọn concept |
 | inference.py | Pydantic JSON Schema, gọi Ollama cục bộ và ghi nhật ký từng lần chạy |
 | generation.py | Gọi dịch vụ tạo ảnh theo yêu cầu |
+| providers.py | Giao diện nhà cung cấp ảnh, OpenVINO và tùy chọn OpenAI |
+| jobs.py | Hàng đợi, tiến trình, kết quả và nhật ký từng bước |
+| composition.py | Dàn chữ, ghép các lớp và xuất PNG bằng Pillow |
 | editor.py | Lưu lớp thiết kế và PNG xem trước |
 | quality.py | Xác thực cấu trúc bìa và cảnh báo |
 | logs.py | Lịch sử toàn hệ thống và từng dự án |

@@ -3,6 +3,7 @@ import {$,$$,main,dialog,icon,esc,btn,api,toast,report,modal,cancel,primary,onSu
 import {showBrand} from './brand.js'
 import {showEditor} from './editor.js'
 import {showAnalysis} from './analysis.js'
+import {showGeneration} from './generate.js'
 
 const pages = {
   projects:['Dự án sách','folder-open'], brand:['Thương hiệu','palette'],
@@ -65,11 +66,13 @@ async function route(){
   active=next
   $$('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+active))
   $('#page').textContent=key==='edit'?'Thiết kế bìa':key==='project'?'Chi tiết dự án':key==='analysis'?'Phân tích sách':pages[active][0]
+  if(key==='generate')$('#page').textContent='Tạo bìa tự động'
   main.onclick=main.onchange=main.oninput=null
   main.innerHTML='<div class="empty">Đang tải…</div>'
   window.scrollTo(0,0)
   try {
     if (key==='brand') await showBrand()
+    else if (key==='generate') await showGeneration(Number(id),Number(log))
     else if (key==='analysis') await showAnalysis(Number(id))
     else if (key==='edit') await showEditor(Number(id),Number(log))
     else if (key==='project') await detail(Number(id))
@@ -184,7 +187,7 @@ async function detail(id){
   const latest=logs.find(l=>l.editable)
   const remove=f=>btn('remove-'+f.id,'x','Gỡ tệp')
   main.innerHTML=`<a href="#projects" class="back">${icon('arrow-left',16)} Dự án sách</a>`+
-    titleBar(p.title,`${btn('change','pencil','Sửa thông tin')}<a class="button" href="#analysis/${id}">${icon('sparkles')}Phân tích sách</a><a class="button primary" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a>`)+`
+    titleBar(p.title,`${btn('change','pencil','Sửa thông tin')}<a class="button" href="#analysis/${id}">${icon('file-text')}Phân tích sách</a><a class="button" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a><a class="button primary" href="#generate/${id}">${icon('sparkles')}Tạo bìa tự động</a>`)+`
     <div class="detail"><div class="panel stack">${picture({...p,preview:latest?.preview})}
     <div class="row between">${badge(p.status)}<small>${p.sample?'Dự án mẫu':date(p.created)}</small></div>
     ${p.author?`<strong>${esc(p.author)}</strong>`:''}<p class="pre">${esc(p.description)}</p></div>
@@ -226,7 +229,7 @@ function historyRows(logs){
   return '<section class="panel history">'+(logs.map(l=>`<div class="log row">
     ${l.preview?`<a href="${fileUrl(l.preview)}" target="_blank" rel="noopener"><img src="${fileUrl(l.preview)}" alt="Xem ảnh"></a>`:icon('circle-alert')}
     <div class="grow"><a href="#project/${l.project_id}"><strong>${esc(l.title)}</strong></a>
-    <small>${l.action==='ai'?'Tạo ảnh AI':'Lưu bìa'} · ${date(l.created)}${l.brand_version?' · Thương hiệu v'+l.brand_version:''}</small>
+    <small>${l.action==='ai'?'Tạo ảnh AI':l.action==='compose'?'Tạo bìa tự động':'Lưu bìa'} · ${date(l.created)}${l.brand_version?' · Thương hiệu v'+l.brand_version:''}</small>
     ${l.prompt?`<details><summary>Mô tả đã dùng</summary>${esc(l.prompt)}</details>`:''}<div class="alert">${esc(l.error)}</div></div>
     ${l.error?'':`<a class="button" href="#edit/${l.project_id}/${l.id}">${l.editable?'Mở bản này':'Dùng ảnh'}</a>`}</div>`).join('')||
     empty('history','Chưa có lịch sử','Ảnh AI và các phiên bản bìa đã lưu sẽ xuất hiện tại đây.'))+'</section>'

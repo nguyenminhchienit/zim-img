@@ -1,0 +1,27 @@
+.generator{display:grid;grid-template-columns:minmax(340px,.85fr) minmax(0,1.25fr);gap:22px;align-items:start}
+.generator .panel{gap:15px}
+.generator .brandLogo{width:90px;height:44px;object-fit:contain}
+.brief{background:#f2f6ff;padding:14px 16px;border-radius:10px;font-size:13px;overflow-wrap:anywhere}
+.brief strong{color:#315bd5}
+.brief p{margin-top:4px;color:#465979}
+label.agree:not(.row){display:block;font-size:13px;font-weight:460;line-height:1.6}
+.agree input{margin:0 7px 0 0}
+.generator details>p{max-height:220px;overflow:auto}
+.generator details>summary{padding:7px 0}
+.generator pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:380px;overflow:auto;background:var(--shade);padding:12px;border-radius:10px}
+.runLink:hover{color:var(--blue)}
+.artboard{display:flex;align-items:center;justify-content:center;background:#edf0f6;border-radius:12px;padding:24px}
+.artboard img{max-height:65vh;max-width:100%;box-shadow:0 10px 22px #0d1d3b37}
+.placeholder{height:460px;flex-direction:column;text-align:center;gap:12px;color:var(--muted)}
+.timeline .currentStep{color:var(--blue);font-weight:620}
+.timeline svg{color:#8392a9}
+.timeline .currentStep svg{color:var(--blue);animation:spin 2s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+progress{width:100%;accent-color:var(--blue);height:12px;display:block}
+.layerlist{display:grid;gap:6px;max-height:240px;overflow:auto}
+.layerlist .row{gap:3px}
+.controls .layerlist .row button[data-lock]{flex:none;font-size:11px;padding:7px 8px}
+.layerlist button{font-size:12px;padding:6px 8px}
+.layerlist .grow{justify-content:flex-start;overflow:hidden;white-space:nowrap}
+.layerlist .grow span{text-overflow:ellipsis;overflow:hidden}
+@media(max-width:1020px){.generator{grid-template-columns:1fr}.generator:has(.timeline) #job{order:-1}}

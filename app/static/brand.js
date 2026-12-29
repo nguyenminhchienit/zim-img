@@ -5,6 +5,7 @@ const sections={
   logo:['Logo','image'],fonts:['Phông chữ','type'],colors:['Bảng màu','palette'],
   ratios:['Tỷ lệ bìa','ruler'],regions:['Vùng bố cục','layout-dashboard'],rules:['Quy tắc thiết kế','list-checks']
 }
+const roles={'':'Chỉ làm hướng dẫn',title:'Tiêu đề',subtitle:'Phụ đề',illustration:'Minh họa',logo:'Logo',decoration:'Trang trí'}
 export async function showBrand(){
   let data=await api('/brand')
   let cfg=data.config
@@ -15,6 +16,9 @@ export async function showBrand(){
       <button class="primary" id="saveBrand">${icon('save')}Lưu phiên bản</button>`)+`
       <p class="versionNote">${data.version?'Phiên bản v'+data.version+' · '+date(data.created):'Chưa có cấu hình. Thêm các yếu tố nhận diện đã được duyệt.'}
       <strong>${state.dirty?' · Chưa lưu':''}</strong></p>
+      <div class="panel stack" style="margin-bottom:20px"><label>Phong cách minh họa
+        <textarea id="artStyle" maxlength="500" rows="2" placeholder="Nhập hướng dẫn minh họa đã được duyệt…">${esc(cfg.illustration_style)}</textarea>
+      </label><small>Khi tạo bìa, ba màu đầu tiên lần lượt dùng cho nền, chữ và trang trí. Gán vai trò cho từng vùng bố cục để điều khiển vị trí lớp.</small></div>
       <div class="brandgrid">${Object.entries(sections).map(([key,[title,symbol]])=>`
         <section class="panel stack"><div class="row between"><h2 class="row">${icon(symbol,20)}${title}</h2>
         ${['logo','fonts'].includes(key)?'':`<button data-add="${key}">${icon('plus',16)}Thêm</button>`}</div>
@@ -24,6 +28,11 @@ export async function showBrand(){
            drop('font','Tải lên phông chữ','.ttf,.otf,.woff,.woff2','TTF, OTF, WOFF, WOFF2 · 8 MB/tệp',true):
           cfg[key].length?'':'<p>Chưa thiết lập</p>')}
         </section>`).join('')}</div>`
+    $('#artStyle').oninput=e=>{
+      cfg.illustration_style=e.target.value
+      state.dirty=true
+      $('.versionNote strong').textContent=' · Chưa lưu'
+    }
     $('#saveBrand').onclick=async e=>{
       e.currentTarget.disabled=true
       try {
@@ -55,7 +64,7 @@ export async function showBrand(){
     if(key==='colors')return `<div class="row"><i class="swatch" style="background:${v.value}"></i>${esc(v.name)} · ${v.value}</div>`
     if(key==='ratios')return esc(v.name)+' · '+v.width+' × '+v.height
     if(key==='regions')return `<div class="row"><div class="region"><i style="left:${v.x}%;top:${v.y}%;width:${v.width}%;height:${v.height}%"></i></div>
-      <div>${esc(v.name)}<small>X ${v.x}% · Y ${v.y}% · ${v.width}% × ${v.height}%</small></div></div>`
+      <div>${esc(v.name)}<small>${roles[v.role||'']} · X ${v.x}% · Y ${v.y}% · ${v.width}% × ${v.height}%</small></div></div>`
     return esc(v)
   }
   function change(){
@@ -93,7 +102,7 @@ export async function showBrand(){
         rules:`<label>Nội dung quy tắc<textarea name="rule" required maxlength="2000" rows="5">${esc(v)}</textarea></label>`,
         colors:`<label>Mã màu<div class="row"><input type="color" id="picker" value="${v?.value||'#000000'}"><input name="value" required pattern="#[0-9a-fA-F]{6}" placeholder="#RRGGBB" value="${v?.value||''}"></div></label>`,
         ratios:`<div class="two">${field('width','Rộng')}${field('height','Cao')}</div><small>Tỷ lệ rộng/cao từ 1/4 đến 4.</small>`,
-        regions:`<p>Tọa độ theo phần trăm, tính từ góc trên bên trái.</p><div class="two">${field('x','X (%)')}${field('y','Y (%)')}${field('width','Rộng (%)')}${field('height','Cao (%)')}</div>`
+        regions:`<label>Vai trò<select name="role">${Object.entries(roles).map(([k,n])=>`<option value="${k}" ${v?.role===k?'selected':''}>${n}</option>`).join('')}</select></label><p>Tọa độ theo phần trăm, tính từ góc trên bên trái.</p><div class="two">${field('x','X (%)')}${field('y','Y (%)')}${field('width','Rộng (%)')}${field('height','Cao (%)')}</div>`
       }
       modal(sections[key][0],(key==='rules'?'':`<label>Tên<input name="name" required maxlength="180" value="${esc(v?.name)}"></label>`)+inputs[key],cancel+primary(v?'Cập nhật':'Thêm'))
       if(key==='colors'){
@@ -102,6 +111,7 @@ export async function showBrand(){
       }
       onSubmit(fields=>{
         const item=Object.fromEntries(fields)
+        if(item.role&&cfg.regions.some((r,j)=>j!==i&&r.role===item.role))throw Error('Vai trò đã được gán cho vùng khác.')
         for(const n of ['x','y','width','height'])if(n in item)item[n]=Number(item[n])
         if(key==='regions'&&(item.x+item.width>100||item.y+item.height>100))throw Error('Vùng phải nằm trong phạm vi bìa.')
         if(key==='ratios'&&(item.width/item.height<.25||item.width/item.height>4))throw Error('Tỷ lệ rộng/cao phải từ 1/4 đến 4.')

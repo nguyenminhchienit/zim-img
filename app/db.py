@@ -44,6 +44,16 @@ CREATE TABLE IF NOT EXISTS concept_choices(
  project_id INTEGER PRIMARY KEY REFERENCES projects(id), run INTEGER REFERENCES analyses(id),
  position INTEGER NOT NULL, updated TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS jobs(
+ id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id),
+ status TEXT NOT NULL CHECK(status IN ('pending','processing','completed','failed')),
+ step TEXT NOT NULL, progress INTEGER NOT NULL, settings TEXT NOT NULL,
+ steps TEXT NOT NULL DEFAULT '[]', result TEXT, error TEXT, created TEXT NOT NULL,
+ updated TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_jobs ON jobs(project_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS active_job ON jobs(project_id)
+ WHERE status IN ('pending','processing');
 """
 
 

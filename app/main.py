@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .db import initialize
-from .modules import analysis, brand, documents, editor, generation, logs, projects, quality
+from .modules import analysis, brand, documents, editor, generation, jobs, logs, projects, quality
 
 BASE = Path(__file__).resolve().parent
 load_dotenv(BASE.parent / ".env")
@@ -23,6 +23,7 @@ def create_app(root=None, examples=None):
     if examples is None:
         examples = os.getenv("SEED_EXAMPLES", "true").lower() == "true"
     initialize(app.state.root, examples)
+    jobs.initialize(app)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
 
     @app.middleware("http")
@@ -41,9 +42,11 @@ def create_app(root=None, examples=None):
 
     @app.get("/api/info")
     def info():
-        return {"ai": bool(app.state.key)}
+        images = app.state.images
+        return {"ai": images.name == "openvino" or bool(app.state.key),
+                "provider": images.name, "model": images.model}
 
-    for module in (projects, documents, brand, generation, editor, quality, logs, analysis):
+    for module in (projects, documents, brand, generation, editor, quality, logs, analysis, jobs):
         app.include_router(module.router, prefix="/api")
     app.mount("/", StaticFiles(directory=BASE / "static", html=True))
     return app

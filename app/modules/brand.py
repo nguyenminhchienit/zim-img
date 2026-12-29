@@ -34,6 +34,7 @@ class Ratio(Named):
 
 
 class Region(Named):
+    role: Literal["", "title", "subtitle", "illustration", "logo", "decoration"] = ""
     x: Percent
     y: Percent
     width: Percent
@@ -49,6 +50,7 @@ class Region(Named):
 class Brand(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     logo: str | None = None
+    illustration_style: str = Field(default="", max_length=500)
     fonts: list[str] = Field(default_factory=list, max_length=40)
     colors: list[Color] = Field(default_factory=list, max_length=100)
     ratios: list[Ratio] = Field(default_factory=list, max_length=40)
@@ -102,5 +104,11 @@ def save(change: Change, request: Request):
             for key in keys:
                 if not conn.execute("SELECT 1 FROM assets WHERE id=? AND kind=?", (key, kind)).fetchone():
                     raise HTTPException(422, "Logo hoặc phông chữ không hợp lệ.")
-        conn.execute("INSERT INTO brands(config,created) VALUES(?,?)", (config.model_dump_json(), now()))
+        snapshot = config.model_dump()
+        if not config.illustration_style:
+            snapshot.pop("illustration_style")
+        for region in snapshot["regions"]:
+            if not region["role"]:
+                region.pop("role")
+        conn.execute("INSERT INTO brands(config,created) VALUES(?,?)", (json.dumps(snapshot), now()))
         return current(conn)

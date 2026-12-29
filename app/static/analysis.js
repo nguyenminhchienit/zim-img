@@ -43,7 +43,7 @@ export async function showAnalysis(id){
   const refs=project.files.filter(f=>f.kind==='reference')
   let data=initial,tab=pdf||!refs.length?'content':'identity'
   main.innerHTML=`<a class="back" href="#project/${id}">${icon('arrow-left',16)}Chi tiết dự án</a>`+
-    titleBar('Phân tích sách',`<a class="button" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a>`)+`
+    titleBar('Phân tích sách',`<a class="button" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a><a class="button primary" href="#generate/${id}">${icon('sparkles')}Tạo bìa tự động</a>`)+`
     <p class="versionNote">${esc(project.title)} · Xử lý cục bộ với Ollama</p>
     <section class="analysis">
       <div class="tabs">${Object.entries(tabs).map(([key,[name,s]])=>
@@ -100,14 +100,14 @@ export async function showAnalysis(id){
     if(!data.plan)return inputs
     return inputs+data.plan.result.concepts.map((c,i)=>`<section class="panel stack concept ${i===data.selected?'chosen':''}">
       <div class="row between wrap"><h2>Concept ${i+1}</h2>
-      ${i===data.selected?`<a class="button primary" href="#edit/${id}">${icon('check')}Đã chọn · Mở trình sửa</a>`:
+      ${i===data.selected?`<a class="button primary" href="#generate/${id}">${icon('check')}Đã chọn · Tạo bìa</a>`:
       `<button data-choice="${i}">Chọn concept</button>`}</div>
       <h3>${esc(c.central_visual_idea)}</h3><p>${labels[c.basis]} · ${esc(data.content.result[c.basis])}</p>
       ${info(c)}</section>`).join('')
   }
   function history(){
     return block('Nhật ký phân tích',data.history.map(r=>`<details class="run" data-log="${r.id}">
-    <summary><strong>${tabs[r.kind][0]} · ${r.error?'Lỗi':'Thành công'}</strong> · ${date(r.created)}
+    <summary><strong>${tabs[r.kind]?.[0]||'Mô tả minh họa'} · ${r.error?'Lỗi':'Thành công'}</strong> · ${date(r.created)}
     <small>${esc(r.model)} · ${(r.duration_ms/1000).toFixed(2)} giây · Token vào ${r.input_tokens??'—'} · Token ra ${r.output_tokens??'—'}</small></summary>
     <div></div></details>`).join('')||empty('history','Chưa có lần phân tích nào'))
   }

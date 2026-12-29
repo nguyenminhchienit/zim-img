@@ -1,5 +1,9 @@
 import {$,$$,main,dialog,icon,esc,btn,api,toast,modal,cancel,primary,onSubmit,
   state,titleBar,fileUrl,imageUrl} from './ui.js'
+import {illustrationDialog} from './generate.js'
+
+const names={background:'Nền',illustration:'Minh họa',title:'Tiêu đề',subtitle:'Phụ đề',logo:'Logo',
+  decoration:'Trang trí',image:'Ảnh',text:'Chữ'}
 
 const family=key=>/^[0-9a-f]{32}$/.test(key)?'uploaded-'+key:key
 async function loadFont(key){
@@ -15,6 +19,7 @@ export async function showEditor(id,logId){
   const concept=analysis.plan?.result.concepts[analysis.selected]
   const chosen=logId?logs.find(l=>l.id===logId):logs.find(l=>l.editable)
   const scene=chosen?.editable?(await api('/logs/'+chosen.id)).scene:null
+  const original=chosen?.action==='compose'?chosen.preview:null
   const cfg=brand.config
   const fontKeys=new Set([...cfg.fonts,...(scene?.layers||[]).map(l=>l.font)])
   await Promise.all([...fontKeys].map(loadFont))
@@ -28,10 +33,12 @@ export async function showEditor(id,logId){
     <div class="studio">
       <div class="stage"><div id="paper"><canvas id="canvas"></canvas><div id="guides"></div></div></div>
       <div class="panel stack controls">
-      ${concept?`<details class="conceptGuide" open><summary>Concept ${analysis.selected+1} đã chọn</summary>
+      ${concept?`<details class="conceptGuide"><summary>Concept ${analysis.selected+1} đã chọn</summary>
         <p>${esc(concept.central_visual_idea)}</p><p>${esc(concept.layout_proposal)}</p>
         <details><summary>Prompt minh họa</summary><pre>${esc(concept.illustration_prompt)}</pre></details></details>`:''}
+      <a class="button primary" href="#generate/${id}">${icon('sparkles')}Tạo bìa tự động</a>
       <a class="sourceLink" href="#analysis/${id}">Phân tích và chọn concept</a>
+      <details open><summary>Danh sách lớp</summary><div class="layerlist" id="layers"></div></details>
       <h2>Công cụ</h2>
       <div class="row"><button data-act="text">${icon('type')}Thêm chữ</button>
       <button data-act="ai">${icon('sparkles')}Ảnh AI</button></div>
@@ -44,6 +51,10 @@ export async function showEditor(id,logId){
       <input id="size" type="number" min="1" max="600" title="Cỡ chữ">${btn('bold','bold','In đậm')}</div></div>
       <div class="row swatches">${cfg.colors.map(c=>`<button class="swatch" style="background:${c.value}" data-hex="${c.value}" title="${esc(c.name)}"></button>`).join('')}</div>
       <div id="objectTools" class="row" hidden>${btn('front','bring-to-front','Lên trên cùng')}${btn('back','send-to-back','Xuống dưới cùng')}${btn('delete','trash-2','Xóa đối tượng')}</div>
+      <div id="transform" class="two" hidden>
+        <label>Độ mờ (%)<input type="number" id="opacity" min="0" max="100"></label>
+        <label>Góc (°)<input type="number" id="rotation" min="-360" max="360"></label>
+      </div>
       <small>Nhấp đúp để sửa chữ. Kéo các góc để thay đổi kích thước.</small>
       ${cfg.logo?`<button data-act="logo">${icon('image-plus')}Thêm logo</button>`:''}
       ${refs.length?`<strong>Chèn ảnh tham chiếu</strong><div class="refs">${refs.map(a=>`<button data-src="${a.id}" title="${esc(a.name)}"><img src="${fileUrl(a.id)}" alt="${esc(a.name)}"></button>`).join('')}</div>`:''}
@@ -56,6 +67,17 @@ export async function showEditor(id,logId){
   const canvas=new fabric.Canvas('canvas',{selection:false,preserveObjectStacking:true,backgroundColor:$('#background').value})
   const active=()=>canvas.getActiveObject()
   const dirty=()=>{state.dirty=true}
+  function layerList(){
+    $('#layers').innerHTML=canvas.getObjects().map((o,i)=>`<div class="row">
+      <button data-select="${i}" class="grow ${active()===o?'selected':''}" ${o.locked?'disabled':''}>
+      ${icon(o.role==='logo'||o.role==='illustration'||o.role==='image'?'image':o.role==='decoration'?'shapes':'type',15)}
+      <span>${names[o.role]} ${o.text?'· '+esc(o.text):''}</span></button>
+      <button title="${o.locked?'Mở khóa lớp':'Khóa lớp'}" data-lock="${i}">${o.locked?'Mở khóa':'Khóa'}</button>
+      </div>`).reverse().join('')+`<div class="row"><small>Nền · ${canvas.backgroundColor}</small></div>`
+  }
+  function lock(o,flag){
+    o.set({locked:flag,selectable:!flag,evented:!flag,editable:!flag})
+  }
   const fit=()=>{
     const scale=Math.min(($('.stage').clientWidth-50)/w,Math.max(375,innerHeight-265)/h,1)
     canvas.setDimensions({width:Math.round(w*scale),height:Math.round(h*scale)})
@@ -66,10 +88,14 @@ export async function showEditor(id,logId){
   observer.observe($('.stage'))
   state.cleanup=()=>{observer.disconnect();canvas.dispose()}
   function add(obj,layer){
-    obj.set({lockRotation:true,lockScalingFlip:true,lockSkewingX:true,lockSkewingY:true,
+    obj.role=layer?.type||(obj instanceof fabric.Textbox?'text':'image')
+    obj.uid=layer?.id||crypto.randomUUID()
+    obj.set({lockRotation:false,lockScalingFlip:true,lockSkewingX:true,lockSkewingY:true,
       borderColor:'#355bea',cornerColor:'#355bea',cornerSize:10,transparentCorners:false,strokeWidth:0})
-    obj.setControlVisible('mtr',false)
-    if(layer)obj.set({left:layer.x,top:layer.y,scaleX:layer.sx,scaleY:layer.sy})
+    lock(obj,layer?.locked||false)
+    if(layer)obj.set({left:layer.x,top:layer.y,scaleX:layer.sx*(layer.width/obj.width),
+      scaleY:layer.sy*(obj instanceof fabric.Textbox?1:layer.height/obj.height),
+      angle:layer.rotation||0,opacity:layer.opacity??1})
     canvas.add(obj)
     if(!layer){canvas.setActiveObject(obj);dirty()}
     canvas.requestRenderAll()
@@ -88,11 +114,14 @@ export async function showEditor(id,logId){
     obj.scale(Math.min(w/obj.width,h/obj.height)*(full?1:.5))
     obj.set({left:(w-obj.getScaledWidth())/2,top:(h-obj.getScaledHeight())/2})
     add(obj,layer)
-    if(full)canvas.sendObjectToBack(obj)
+    if(full){obj.role='illustration';canvas.sendObjectToBack(obj)}
+    layerList()
   }
   if(scene) {
     for(const layer of scene.layers){
-      if(layer.type==='text')text(layer.text,layer)
+      if(layer.type==='background')continue
+      if(['text','title','subtitle'].includes(layer.type))text(layer.text,layer)
+      else if(layer.type==='decoration')add(new fabric.Rect({width:layer.width,height:layer.height,fill:layer.color}),layer)
       else await picture(layer.key,false,layer)
     }
   } else if(chosen?.preview)await picture(chosen.preview,true)
@@ -100,12 +129,19 @@ export async function showEditor(id,logId){
   else text(p.title)
   canvas.discardActiveObject()
   canvas.renderAll()
+  layerList()
   state.dirty=false
   const isText=o=>o instanceof fabric.Textbox
   function props(){
     const o=active()
     $('#textProps').hidden=!isText(o)
     $('#objectTools').hidden=!o
+    $('#transform').hidden=!o
+    if(o){
+      $('#opacity').value=Math.round(o.opacity*100)
+      $('#rotation').value=Math.round(o.angle)
+    }
+    layerList()
     if(isText(o)){
       $('#font').value=o.fontFamily.replace(/^uploaded-/,'')
       $('#color').value=o.fill
@@ -122,15 +158,21 @@ export async function showEditor(id,logId){
       dirty()
     }
   }
-  canvas.on({'object:modified':dirty,'text:changed':dirty,'selection:created':props,
+  canvas.on({'object:modified':()=>{dirty();props()},'text:changed':()=>{dirty();layerList()},'selection:created':props,
     'selection:updated':props,'selection:cleared':props})
+  $('#opacity').onchange=e=>{
+    if(active()){active().set('opacity',Math.min(100,Math.max(0,+e.target.value))/100);dirty();props();canvas.requestRenderAll()}
+  }
+  $('#rotation').onchange=e=>{
+    if(active()){active().rotate(Math.min(360,Math.max(-360,+e.target.value)));active().setCoords();dirty();props();canvas.requestRenderAll()}
+  }
   $('#font').onchange=e=>setProp('fontFamily',family(e.target.value))
   $('#size').onchange=e=>setProp('fontSize',Math.min(600,Math.max(1,Number(e.target.value))))
   $('#color').oninput=e=>setProp('fill',e.target.value)
-  $('#background').oninput=e=>{canvas.backgroundColor=e.target.value;canvas.requestRenderAll();dirty()}
+  $('#background').oninput=e=>{canvas.backgroundColor=e.target.value;canvas.requestRenderAll();dirty();layerList()}
   $('#ratio').onchange=e=>{
     const ratio=Number(e.target.value)
-    const height=Math.min(1200,2400/ratio)
+    const height=ratio<1?1240/ratio:Math.min(1200,2400/ratio)
     const width=Math.round(height*ratio)
     for(const o of canvas.getObjects()){
       const scale=Math.min(width/w,height/h)
@@ -147,21 +189,31 @@ export async function showEditor(id,logId){
   function serialize(){
     canvas.discardActiveObject()
     return {width:w,height:h,background:canvas.backgroundColor,version:brand.version,
-      layers:canvas.getObjects().map(o=>({
-        x:o.left,y:o.top,width:o.width,height:o.height,sx:o.scaleX,sy:o.scaleY,
-        ...(isText(o)?{type:'text',text:o.text,color:o.fill,font:o.fontFamily.replace(/^uploaded-/,''),size:o.fontSize,
-          bold:o.fontWeight==='bold'}:{type:'image',key:o.key})
-      }))}
+      layers:[{type:'background',id:'background',x:0,y:0,width:w,height:h,sx:1,sy:1,
+        locked:true,opacity:1,rotation:0,z_index:0,color:canvas.backgroundColor,content:canvas.backgroundColor},
+        ...canvas.getObjects().map((o,i)=>({
+          id:o.uid,type:o.role,z_index:i+1,rotation:o.angle,opacity:o.opacity,locked:o.locked,
+          x:o.left,y:o.top,width:o.width,height:o.height,sx:o.scaleX,sy:o.scaleY,
+          ...(isText(o)?{text:o.text,color:o.fill,font:o.fontFamily.replace(/^uploaded-/,''),size:o.fontSize,
+            bold:o.fontWeight==='bold'}:o.role==='decoration'?{color:o.fill}:{key:o.key})
+        }))]}
   }
   function raster(){
     canvas.discardActiveObject()
     canvas.requestRenderAll()
-    return canvas.toCanvasElement(1/canvas.getZoom(),{width:w*canvas.getZoom(),height:h*canvas.getZoom()})
+    const zoom=canvas.getZoom()
+    const factor=Math.max(1,1240/Math.min(w,h))
+    const rendered=canvas.toCanvasElement(factor/zoom,{width:w*zoom,height:h*zoom})
+    const out=document.createElement('canvas')
+    out.width=Math.round(w*factor)
+    out.height=Math.round(h*factor)
+    out.getContext('2d').drawImage(rendered,0,0,out.width,out.height)
+    return out
   }
   $('#download').onclick=()=>{
     const link=document.createElement('a')
     link.download=p.title+'.png'
-    link.href=raster().toDataURL()
+    link.href=original&&!state.dirty?fileUrl(original):raster().toDataURL()
     link.click()
   }
   $('#save').onclick=async e=>{
@@ -185,11 +237,21 @@ export async function showEditor(id,logId){
     const b=e.target.closest('button')
     if(!b)return
     const obj=active()
+    if(b.dataset.select!==undefined)canvas.setActiveObject(canvas.item(+b.dataset.select))
+    if(b.dataset.lock!==undefined){
+      const target=canvas.item(+b.dataset.lock)
+      canvas.discardActiveObject()
+      lock(target,!target.locked)
+      dirty()
+    }
     if(b.dataset.src)await picture(b.dataset.src)
     if(b.dataset.hex){
-      const picker=$(isText(obj)?'#color':'#background')
-      picker.value=b.dataset.hex
-      picker.dispatchEvent(new Event('input'))
+      if(obj?.role==='decoration'){obj.set('fill',b.dataset.hex);dirty()}
+      else{
+        const picker=$(isText(obj)?'#color':'#background')
+        picker.value=b.dataset.hex
+        picker.dispatchEvent(new Event('input'))
+      }
     }
     switch(b.dataset.act){
       case 'text': {
@@ -198,7 +260,7 @@ export async function showEditor(id,logId){
         layer.selectAll()
         break
       }
-      case 'logo': await picture(cfg.logo);break
+      case 'logo': await picture(cfg.logo);active().role='logo';break
       case 'bold': setProp('fontWeight',obj.fontWeight==='bold'?'normal':'bold');props();break
       case 'front': canvas.bringObjectToFront(obj);dirty();break
       case 'back': canvas.sendObjectToBack(obj);dirty();break
@@ -213,14 +275,9 @@ export async function showEditor(id,logId){
           modal('Tạo ảnh AI','<p>Chưa cấu hình khóa API. Nhờ quản trị viên đặt OPENAI_API_KEY trong tệp .env và khởi động lại máy chủ. Bạn vẫn có thể thêm chữ và dùng ảnh tham chiếu.</p>')
           break
         }
-        modal('Tạo ảnh AI','<label>Mô tả hình ảnh<textarea name="prompt" rows="5" required maxlength="3000"></textarea></label><p>Chỉ mô tả bạn nhập sẽ được gửi đến OpenAI. Yêu cầu có thể phát sinh phí. Ảnh được lưu trong lịch sử và chèn phía sau các lớp hiện có.</p>',cancel+primary('Tạo ảnh','sparkles'))
-        onSubmit(async form=>{
-          const result=await api(base+'/generate',{prompt:form.get('prompt')})
-          dialog.close()
-          await picture(result.id,true)
-          toast('Ảnh đã được thêm vào lớp dưới cùng.')
-        })
+        illustrationDialog(id,{...info,version:brand.version},concept,key=>picture(key,true))
     }
+    layerList()
     canvas.requestRenderAll()
   }
 }

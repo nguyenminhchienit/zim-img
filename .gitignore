@@ -13,3 +13,5 @@ __pycache__/
 *.log
 *.sqlite*
 .work/
+models/
+output/phase3/
