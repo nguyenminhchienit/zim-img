@@ -11,7 +11,8 @@ async function loadFont(key){
 
 export async function showEditor(id,logId){
   const base='/projects/'+id
-  const [p,brand,logs,info]=await Promise.all([api(base),api('/brand'),api('/logs?pid='+id),api('/info')])
+  const [p,brand,logs,info,analysis]=await Promise.all([api(base),api('/brand'),api('/logs?pid='+id),api('/info'),api(base+'/analysis')])
+  const concept=analysis.plan?.result.concepts[analysis.selected]
   const chosen=logId?logs.find(l=>l.id===logId):logs.find(l=>l.editable)
   const scene=chosen?.editable?(await api('/logs/'+chosen.id)).scene:null
   const cfg=brand.config
@@ -27,6 +28,10 @@ export async function showEditor(id,logId){
     <div class="studio">
       <div class="stage"><div id="paper"><canvas id="canvas"></canvas><div id="guides"></div></div></div>
       <div class="panel stack controls">
+      ${concept?`<details class="conceptGuide" open><summary>Concept ${analysis.selected+1} đã chọn</summary>
+        <p>${esc(concept.central_visual_idea)}</p><p>${esc(concept.layout_proposal)}</p>
+        <details><summary>Prompt minh họa</summary><pre>${esc(concept.illustration_prompt)}</pre></details></details>`:''}
+      <a class="sourceLink" href="#analysis/${id}">Phân tích và chọn concept</a>
       <h2>Công cụ</h2>
       <div class="row"><button data-act="text">${icon('type')}Thêm chữ</button>
       <button data-act="ai">${icon('sparkles')}Ảnh AI</button></div>

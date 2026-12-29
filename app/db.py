@@ -26,6 +26,24 @@ CREATE TABLE IF NOT EXISTS logs(
  scene TEXT, preview TEXT REFERENCES assets(id), error TEXT, created TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS project_logs ON logs(project_id,id);
+CREATE TABLE IF NOT EXISTS extracts(
+ pdf TEXT PRIMARY KEY REFERENCES assets(id), pages TEXT NOT NULL, created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS analyses(
+ id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id),
+ kind TEXT NOT NULL, inputs TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+ response TEXT, result TEXT, error TEXT, duration_ms INTEGER NOT NULL,
+ input_tokens INTEGER, output_tokens INTEGER, created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS project_analyses ON analyses(project_id,kind,id);
+CREATE TABLE IF NOT EXISTS rule_reviews(
+ run INTEGER REFERENCES analyses(id), position INTEGER, status TEXT NOT NULL,
+ updated TEXT NOT NULL, PRIMARY KEY(run,position)
+);
+CREATE TABLE IF NOT EXISTS concept_choices(
+ project_id INTEGER PRIMARY KEY REFERENCES projects(id), run INTEGER REFERENCES analyses(id),
+ position INTEGER NOT NULL, updated TEXT NOT NULL
+);
 """
 
 

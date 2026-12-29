@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .db import initialize
-from .modules import brand, documents, editor, generation, logs, projects, quality
+from .modules import analysis, brand, documents, editor, generation, logs, projects, quality
 
 BASE = Path(__file__).resolve().parent
 load_dotenv(BASE.parent / ".env")
@@ -43,7 +43,7 @@ def create_app(root=None, examples=None):
     def info():
         return {"ai": bool(app.state.key)}
 
-    for module in (projects, documents, brand, generation, editor, quality, logs):
+    for module in (projects, documents, brand, generation, editor, quality, logs, analysis):
         app.include_router(module.router, prefix="/api")
     app.mount("/", StaticFiles(directory=BASE / "static", html=True))
     return app

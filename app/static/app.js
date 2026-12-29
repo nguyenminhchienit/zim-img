@@ -2,6 +2,7 @@ import {$,$$,main,dialog,icon,esc,btn,api,toast,report,modal,cancel,primary,onSu
   empty,state,go,titleBar,fileUrl,imageUrl,imageTypes,date,elapsed} from './ui.js'
 import {showBrand} from './brand.js'
 import {showEditor} from './editor.js'
+import {showAnalysis} from './analysis.js'
 
 const pages = {
   projects:['Dự án sách','folder-open'], brand:['Thương hiệu','palette'],
@@ -63,12 +64,13 @@ async function route(){
   if (next!==active) {search='';status=''}
   active=next
   $$('nav a').forEach(a=>a.classList.toggle('active',a.hash==='#'+active))
-  $('#page').textContent=key==='edit'?'Thiết kế bìa':key==='project'?'Chi tiết dự án':pages[active][0]
+  $('#page').textContent=key==='edit'?'Thiết kế bìa':key==='project'?'Chi tiết dự án':key==='analysis'?'Phân tích sách':pages[active][0]
   main.onclick=main.onchange=main.oninput=null
   main.innerHTML='<div class="empty">Đang tải…</div>'
   window.scrollTo(0,0)
   try {
     if (key==='brand') await showBrand()
+    else if (key==='analysis') await showAnalysis(Number(id))
     else if (key==='edit') await showEditor(Number(id),Number(log))
     else if (key==='project') await detail(Number(id))
     else if (key==='history') main.innerHTML=titleBar(pages.history[0])+historyRows(await api('/logs'))
@@ -182,13 +184,15 @@ async function detail(id){
   const latest=logs.find(l=>l.editable)
   const remove=f=>btn('remove-'+f.id,'x','Gỡ tệp')
   main.innerHTML=`<a href="#projects" class="back">${icon('arrow-left',16)} Dự án sách</a>`+
-    titleBar(p.title,`${btn('change','pencil','Sửa thông tin')}<a class="button primary" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a>`)+`
+    titleBar(p.title,`${btn('change','pencil','Sửa thông tin')}<a class="button" href="#analysis/${id}">${icon('sparkles')}Phân tích sách</a><a class="button primary" href="#edit/${id}">${icon('pen-tool')}Thiết kế bìa</a>`)+`
     <div class="detail"><div class="panel stack">${picture({...p,preview:latest?.preview})}
     <div class="row between">${badge(p.status)}<small>${p.sample?'Dự án mẫu':date(p.created)}</small></div>
     ${p.author?`<strong>${esc(p.author)}</strong>`:''}<p class="pre">${esc(p.description)}</p></div>
     <div class="panel stack"><h2>PDF đọc thử</h2>
     ${pdf?`<div class="file row">${icon('file-text')}<a target="_blank" rel="noopener" href="${fileUrl(pdf.id)}">${esc(pdf.name)} · ${pdf.pages} trang</a>${remove(pdf)}</div>`:''}
     ${drop('pdf',pdf?'Thay PDF':'Tải lên PDF đọc thử','.pdf','Tối đa 40 MB')}
+    ${pdf?`<a class="back" href="#analysis/${id}">${icon('file-text')}Chọn trang và trích xuất nội dung</a>`:
+      '<div class="row wrap"><button data-act="sample">Dùng PDF đọc thử của ZIM</button><a class="sourceLink" href="https://zim.vn/sach/understanding-vocab-for-ielts-2nd-edition" target="_blank" rel="noopener">Xem nguồn ↗</a></div>'}
     <h2>Bìa tham chiếu (${refs.length})</h2>
     ${refs.length?`<div class="refs">${refs.map(f=>`<div><a target="_blank" rel="noopener" href="${fileUrl(f.id)}"><img alt="${esc(f.name)}" src="${fileUrl(f.id)}"></a>${remove(f)}</div>`).join('')}</div>`:''}
     ${drop('reference','Thêm bìa tham chiếu',imageTypes,'Chọn nhiều ảnh JPG, PNG, WebP · 12 MB/ảnh',true)}
@@ -204,6 +208,14 @@ async function detail(id){
   main.onclick=async e=>{
     const action=e.target.closest('[data-act]')?.dataset.act || ''
     if(action==='change') projectModal(p)
+    if(action==='sample'){
+      const button=e.target.closest('button')
+      button.disabled=true
+      try{
+        await api('/projects/'+id+'/sample',{})
+        if(button.isConnected)go('analysis/'+id)
+      }finally{button.disabled=false}
+    }
     if(action.startsWith('remove-') && confirm('Gỡ tệp này khỏi dự án?')) {
       await api('/projects/'+id+'/files/'+action.slice(7),null,'DELETE')
       await detail(id)
