@@ -103,7 +103,8 @@ export async function showGeneration(id,requested){
         `<option value="">${cfg.ratios.length?'Cần bổ sung tỷ lệ dọc':'Mặc định · 1240 × 1860 px'}</option>`}</select></label>
         <label>Phông chữ<select name="font">${cfg.fonts.map(f=>`<option value="${f}">${esc(brand.assets.find(a=>a.id===f)?.name)}</option>`).join('')||'<option value="">Phông hệ thống</option>'}</select></label>
         <div class="row between"><a href="#brand" class="sourceLink">${brand.version?'Thương hiệu v'+brand.version:'Cấu hình thương hiệu'}</a>
-        ${cfg.logo?`<img class="brandLogo" src="${fileUrl(cfg.logo)}" alt="Logo">`:'<small>Chưa có logo</small>'}</div>
+        ${cfg.logo_mode==='text'?`<strong class="wordmarkLabel" title="Logo chữ">${esc(cfg.logo_text)}</strong>`:
+          cfg.logo?`<img class="brandLogo" src="${fileUrl(cfg.logo)}" alt="Logo">`:'<small>Chưa có logo</small>'}</div>
         ${consent(info)}
         <div class="alert" role="alert"></div>
         <button class="primary" ${!ready||running?'disabled':''}>${icon('sparkles')}${running?'Đang xử lý':'Tạo bìa'}</button>

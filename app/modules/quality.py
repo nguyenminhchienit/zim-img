@@ -35,6 +35,8 @@ class Layer(BaseModel):
 
     @model_validator(mode="after")
     def synchronize(self):
+        if self.type == "logo" and bool(self.key) == bool(self.text.strip()):
+            raise ValueError("Logo cần một ảnh hoặc một dòng chữ.")
         self.content = self.key or self.text or self.color
         return self
 
@@ -66,7 +68,7 @@ def check(conn, pid, scene):
     if not any(l.type != "background" and l.opacity for l in scene.layers):
         warnings.append("Bìa còn trống.")
     for layer in scene.layers:
-        if layer.type in ("image", "illustration", "logo"):
+        if layer.type in ("image", "illustration") or (layer.type == "logo" and layer.key):
             sample = item["sample"] and layer.key == f'sample-{item["sample"]}'
             valid = conn.execute("""
                 SELECT 1 FROM assets WHERE id=? AND mime LIKE 'image/%'
@@ -74,7 +76,7 @@ def check(conn, pid, scene):
             """, (layer.key, pid)).fetchone()
             if not sample and not valid:
                 raise HTTPException(422, "Hình ảnh không hợp lệ cho dự án này.")
-        elif layer.type in ("text", "title", "subtitle"):
+        elif layer.type in ("text", "title", "subtitle", "logo"):
             colors.add(layer.color.lower())
             if layer.font not in ("Arial", "Georgia", "Inter"):
                 if not conn.execute("SELECT 1 FROM assets WHERE id=? AND kind='font'", (layer.font,)).fetchone():

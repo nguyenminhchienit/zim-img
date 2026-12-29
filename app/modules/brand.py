@@ -50,12 +50,20 @@ class Region(Named):
 class Brand(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     logo: str | None = None
+    logo_mode: Literal["image", "text"] = "image"
+    logo_text: str = Field(default="", max_length=60, pattern=r"^[^\x00-\x1f\x7f\u2028\u2029]*$")
     illustration_style: str = Field(default="", max_length=500)
     fonts: list[str] = Field(default_factory=list, max_length=40)
     colors: list[Color] = Field(default_factory=list, max_length=100)
     ratios: list[Ratio] = Field(default_factory=list, max_length=40)
     regions: list[Region] = Field(default_factory=list, max_length=60)
     rules: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def require_logo_text(self):
+        if self.logo_mode == "text" and not self.logo_text:
+            raise ValueError("Vui lòng nhập nội dung logo.")
+        return self
 
 
 class Change(BaseModel):
@@ -105,6 +113,9 @@ def save(change: Change, request: Request):
                 if not conn.execute("SELECT 1 FROM assets WHERE id=? AND kind=?", (key, kind)).fetchone():
                     raise HTTPException(422, "Logo hoặc phông chữ không hợp lệ.")
         snapshot = config.model_dump()
+        if not config.logo_text:
+            snapshot.pop("logo_mode")
+            snapshot.pop("logo_text")
         if not config.illustration_style:
             snapshot.pop("illustration_style")
         for region in snapshot["regions"]:

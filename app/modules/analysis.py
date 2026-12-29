@@ -153,7 +153,8 @@ def propose(pid: int, request: Request):
         cfg = dict(settings["config"])
         names = {a["id"]: a["name"] for a in settings["assets"]}
         cfg["fonts"] = [names[key] for key in cfg["fonts"]]
-        cfg["logo"] = names.get(cfg["logo"])
+        cfg.pop("logo_text", None)
+        cfg["logo"] = bool(cfg["logo"] or cfg.get("logo_mode") == "text")
     book = {k:v for k,v in content["result"].items() if k not in ("title","subtitle")}
     payload = {"book": book, "brand_settings": cfg, "confirmed_rules": list(approved.values())}
     if len(json.dumps(payload, ensure_ascii=False)) > 10000:

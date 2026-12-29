@@ -7,7 +7,7 @@ from PIL import Image
 from pypdf import PdfWriter
 
 from app.main import create_app
-from app.modules import generation
+from app.modules import composition, generation
 
 FONT = Path(__file__).parents[1] / "app/static/vendor/inter-latin-wght-normal.woff2"
 
@@ -69,6 +69,29 @@ def test_project_files_and_restart(client, tmp_path):
         assert reopened.delete(path + "/files/" + files[0]["id"]).status_code == 200
         upload(reopened, "/projects/1/files/pdf", "new.pdf", pdf())
         assert len(reopened.get(path).json()["files"]) == 2
+
+
+def test_fixed_logo_text(client, tmp_path):
+    path = create(client)
+    name = "Nhà xuất bản Ánh Sáng"
+    for invalid in ("   ", "hai\ndòng", "a"*61):
+        assert client.post("/api/brand", json={"base":0,"config":{
+            "logo_mode":"text", "logo_text":invalid}}).status_code == 422
+    cfg = {"logo_mode":"text", "logo_text":name,
+           "regions":[dict(role="logo", name="Logo", x=8, y=2, width=32, height=5)]}
+    assert client.post("/api/brand", json={"base":0,"config":cfg}).status_code == 201
+    with TestClient(create_app(tmp_path, False)) as other:
+        saved = other.get("/api/brand").json()["config"]
+        assert saved["logo"] is None and saved["logo_text"] == name
+        art = upload(other, "/projects/1/files/reference", "art.png", picture())
+        scene,png,warnings = composition.compose(tmp_path,saved,1,None,"Title","",art,None)
+        assert not any("logo" in w.lower() for w in warnings)
+        logo, = [l for l in scene.layers if l.type == "logo"]
+        assert logo.locked and not logo.key and logo.content == logo.text == name
+        assert logo.x == round(scene.width*.08) and logo.width <= round(scene.width*.32)
+        crop = Image.open(BytesIO(png)).crop((logo.x,logo.y,logo.x+logo.width,logo.y+logo.height))
+        assert len(crop.getcolors(10000)) > 1
+        assert other.post(path+"/validate",json=scene.model_dump()).status_code == 200
 
 
 def test_brand_snapshots(client, tmp_path):

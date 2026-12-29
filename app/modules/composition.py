@@ -88,7 +88,8 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key, profile=N
     warnings = []
     if not font_key:
         warnings.append("Chưa có phông thương hiệu. Đã dùng phông hệ thống.")
-    if not cfg["logo"]:
+    logo_text = cfg["logo_text"] if cfg.get("logo_mode") == "text" else ""
+    if not (logo_text or cfg["logo"]):
         warnings.append("Chưa có logo trong cấu hình nên bìa không có logo.")
     if (max(light, luminance(ink))+.05)/(min(light, luminance(ink))+.05) < 3:
         warnings.append("Chữ và nền ít tương phản. Hãy kiểm tra bảng màu.")
@@ -128,7 +129,7 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key, profile=N
     add("illustration",ax,ay,*artwork.size,key=key)
 
     header = min(h-side-margin, round(w*.8))
-    logo_h = round(header*.13) if cfg["logo"] else 0
+    logo_h = round(header*.13) if logo_text or cfg["logo"] else 0
     start = round(header*.11)+logo_h
     if profile:
         start = round(h*profile["top"])
@@ -156,7 +157,23 @@ def compose(root, cfg, version, ratio, title, subtitle, key, font_key, profile=N
     else:
         words("title",title,(margin,start,w-2*margin,title_h),maximum)
     words("subtitle",subtitle,(margin,start+title_h,w-2*margin,sub_h),round(w*.046))
-    if cfg["logo"]:
+    if logo_text:
+        text = unicodedata.normalize("NFC", logo_text)
+        default_y = min(round(h*.06), round(start*.45)) if profile else round(header*.055)
+        x,y,lw,lh = box("logo",(margin,default_y,w*.60,min(logo_h,start-default_y)))
+        loader = font_loader(root,font_key,text,not font_key)
+        for size in range(min(round(w*.038),lh), 7, -1):
+            font = loader(size)
+            width = math.ceil(font.getlength(text))
+            height = math.ceil(size*1.16)
+            if width <= lw and height <= lh:
+                draw.text((x,y+round(.12*size)),text,fill=ink,font=font,anchor="lt")
+                add("logo",x,y,width,height,ink,text=text,font=font_key or "Arial",
+                    size=size,bold=not font_key,locked=True)
+                break
+        else:
+            raise LayoutError("Logo chữ không vừa một dòng. Hãy rút ngắn nội dung hoặc mở rộng vùng Logo.")
+    elif cfg["logo"]:
         default_logo=(margin,round(h*.06),w*.30,h*.065) if profile else (margin,round(header*.055),w*.24,logo_h)
         x,y,lw,lh = box("logo",default_logo)
         if min(lw,lh)<1:

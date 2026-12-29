@@ -138,6 +138,11 @@ details{font-size:13px;color:#58647a}
 .setting{gap:3px}
 .setting+.setting{padding-top:12px}
 .logoImg{max-height:80px;max-width:100%}
+.logoModes{display:flex;flex-wrap:wrap;gap:4px;background:var(--shade);border-radius:10px;padding:4px}
+.logoModes button{flex:1;background:transparent;color:var(--muted);border-color:transparent}
+.logoModes button[aria-pressed=true]{color:var(--blue);background:white;border-color:var(--line);box-shadow:0 1px 3px #1822350d}
+.wordmarkPreview{display:grid;gap:5px;padding:12px 16px;background:var(--shade);border-radius:10px;overflow-wrap:anywhere}
+.wordmarkPreview strong{font:bold 21px Arial,sans-serif;white-space:pre-wrap}
 .swatch{width:28px;height:28px;border:1px solid #0002;border-radius:7px;flex:none}
 .region{background:#f0f3fa;position:relative;width:40px;height:54px;flex:none}
 .region i{border:1px solid var(--blue);background:#345bea30;position:absolute}

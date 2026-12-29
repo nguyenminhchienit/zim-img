@@ -56,7 +56,8 @@ export async function showEditor(id,logId){
         <label>Góc (°)<input type="number" id="rotation" min="-360" max="360"></label>
       </div>
       <small>Nhấp đúp để sửa chữ. Kéo các góc để thay đổi kích thước.</small>
-      ${cfg.logo?`<button data-act="logo">${icon('image-plus')}Thêm logo</button>`:''}
+      ${cfg.logo_mode==='text'?`<button data-act="logo" title="${esc(cfg.logo_text)}">${icon('type')}Thêm logo chữ</button>`:
+        cfg.logo?`<button data-act="logo">${icon('image-plus')}Thêm logo</button>`:''}
       ${refs.length?`<strong>Chèn ảnh tham chiếu</strong><div class="refs">${refs.map(a=>`<button data-src="${a.id}" title="${esc(a.name)}"><img src="${fileUrl(a.id)}" alt="${esc(a.name)}"></button>`).join('')}</div>`:''}
       ${cfg.regions.length?'<label class="row"><input type="checkbox" id="guide">Hiện vùng bố cục</label>':''}
       ${cfg.rules.length?`<details><summary>Quy tắc thiết kế</summary><ul>${cfg.rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ul></details>`:''}
@@ -79,7 +80,7 @@ export async function showEditor(id,logId){
   function layerList(){
     $('#layers').innerHTML=canvas.getObjects().map((o,i)=>`<div class="row">
       <button data-select="${i}" class="grow ${active()===o?'selected':''}" ${o.locked?'disabled':''}>
-      ${icon(o.role==='logo'||o.role==='illustration'||o.role==='image'?'image':o.role==='decoration'?'shapes':'type',15)}
+      ${icon(o.key?'image':o.role==='decoration'?'shapes':'type',15)}
       <span>${names[o.role]} ${o.text?'· '+esc(o.text):''}</span></button>
       <button title="${o.locked?'Mở khóa lớp':'Khóa lớp'}" data-lock="${i}">${o.locked?'Mở khóa':'Khóa'}</button>
       </div>`).reverse().join('')+`<div class="row"><small>Nền · ${$('#background').value}${end?' → '+end:''}</small></div>`
@@ -117,6 +118,23 @@ export async function showEditor(id,logId){
       fontSize:layer?.size||Math.round(w/12),fontFamily:family(layer?.font||cfg.fonts[0]||'Inter'),
       fill:layer?.color||'#172033',fontWeight:layer?.bold?'bold':'normal',splitByGrapheme:false}),layer)
   }
+  function wordmark(layer){
+    const font=layer?.font||cfg.fonts[0]||'Arial'
+    const rgb=$('#background').value.slice(1).match(/../g).map(v=>parseInt(v,16))
+    const dark=(rgb[0]*.299+rgb[1]*.587+rgb[2]*.114)<145
+    const obj=new fabric.FabricText(layer?.text||cfg.logo_text,{
+      fontFamily:family(font),fontSize:layer?.size||Math.round(w*.038),
+      fontWeight:(layer?.bold??!cfg.fonts.length)?'bold':'normal',
+      fill:layer?.color||cfg.colors[1]?.value||(dark?'#ffffff':'#121d2a'),strokeWidth:0})
+    if(!layer){
+      const region=cfg.regions.find(r=>r.role==='logo')||{x:7.5,y:3,width:60,height:6}
+      const scale=Math.min(1,w*region.width/100/obj.width,h*region.height/100/obj.height)
+      layer={type:'logo',x:w*region.x/100,y:h*region.y/100,width:obj.width,height:obj.height,
+        sx:scale,sy:scale,locked:true}
+      dirty()
+    }
+    return add(obj,layer)
+  }
   async function picture(key,full=false,layer){
     const obj=await fabric.FabricImage.fromURL(imageUrl(key))
     obj.key=key
@@ -129,7 +147,8 @@ export async function showEditor(id,logId){
   if(scene) {
     for(const layer of scene.layers){
       if(layer.type==='background')continue
-      if(['text','title','subtitle'].includes(layer.type))text(layer.text,layer)
+      if(layer.type==='logo'&&layer.text)wordmark(layer)
+      else if(['text','title','subtitle'].includes(layer.type))text(layer.text,layer)
       else if(layer.type==='decoration')add(new fabric.Rect({width:layer.width,height:layer.height,fill:layer.color}),layer)
       else await picture(layer.key,false,layer)
     }
@@ -140,7 +159,7 @@ export async function showEditor(id,logId){
   canvas.renderAll()
   layerList()
   state.dirty=false
-  const isText=o=>o instanceof fabric.Textbox
+  const isText=o=>o instanceof fabric.FabricText
   function props(){
     const o=active()
     $('#textProps').hidden=!isText(o)
@@ -269,7 +288,10 @@ export async function showEditor(id,logId){
         layer.selectAll()
         break
       }
-      case 'logo': await picture(cfg.logo);active().role='logo';break
+      case 'logo':
+        if(cfg.logo_mode==='text')wordmark()
+        else {await picture(cfg.logo);active().role='logo'}
+        break
       case 'bold': setProp('fontWeight',obj.fontWeight==='bold'?'normal':'bold');props();break
       case 'front': canvas.bringObjectToFront(obj);dirty();break
       case 'back': canvas.sendObjectToBack(obj);dirty();break

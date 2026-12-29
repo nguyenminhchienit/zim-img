@@ -8,6 +8,7 @@
 .referenceStrip input{position:absolute;top:6px;left:6px;margin:0;width:15px;accent-color:var(--blue)}
 .referenceStrip img{height:78px;max-width:70px;object-fit:contain}
 .generator .brandLogo{width:90px;height:44px;object-fit:contain}
+.wordmarkLabel{max-width:52%;overflow-wrap:anywhere;text-align:right}
 .brief{background:#f2f6ff;padding:14px 16px;border-radius:10px;font-size:13px;overflow-wrap:anywhere}
 .brief strong{color:#315bd5}
 .brief p{margin-top:4px;color:#465979}

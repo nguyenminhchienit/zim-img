@@ -11,6 +11,20 @@ export async function showBrand(){
   let cfg=data.config
   const base=data.version
   const versions=await api('/brand/versions')
+  function logoOptions(){
+    const asText=cfg.logo_mode==='text'
+    const choices=`<div class="logoModes" role="group" aria-label="Loại logo">
+      <button type="button" data-mode="image" aria-pressed="${!asText}">${icon('image',16)}Hình ảnh</button>
+      <button type="button" data-mode="text" aria-pressed="${asText}">${icon('type',16)}Văn bản cố định</button>
+    </div>`
+    if(!asText)return choices+(cfg.logo?row('logo',0,`<img class="logoImg" src="${fileUrl(cfg.logo)}" alt="Logo">`):'')+
+      drop('logo',cfg.logo?'Thay logo':'Tải lên logo',imageTypes,'JPG, PNG, WebP · Tối đa 12 MB')
+    return choices+`<label>Nội dung logo
+      <input id="logoText" maxlength="60" required value="${esc(cfg.logo_text)}" placeholder="Nhập tên thương hiệu">
+      <small>Một dòng, tối đa 60 ký tự. Lớp logo sẽ được khóa trên bìa mới.</small>
+    </label><div class="wordmarkPreview"><small>Xem trước</small>
+      <strong id="wordmark" dir="auto">${esc(cfg.logo_text||'…')}</strong></div>`
+  }
   function render(){
     main.innerHTML=titleBar('Thương hiệu',`<button id="versions">${icon('history')}Phiên bản${base?' ('+base+')':''}</button>
       <button class="primary" id="saveBrand">${icon('save')}Lưu phiên bản</button>`)+`
@@ -22,18 +36,38 @@ export async function showBrand(){
       <div class="brandgrid">${Object.entries(sections).map(([key,[title,symbol]])=>`
         <section class="panel stack"><div class="row between"><h2 class="row">${icon(symbol,20)}${title}</h2>
         ${['logo','fonts'].includes(key)?'':`<button data-add="${key}">${icon('plus',16)}Thêm</button>`}</div>
-        ${key==='logo' ? (cfg.logo?row(key,0,`<img class="logoImg" src="${fileUrl(cfg.logo)}" alt="Logo">`):'')+
-          drop('logo',cfg.logo?'Thay logo':'Tải lên logo',imageTypes,'JPG, PNG, WebP · Tối đa 12 MB'):
+        ${key==='logo' ? logoOptions():
           cfg[key].map((item,i)=>row(key,i,display(key,item))).join('')+(key==='fonts'?
            drop('font','Tải lên phông chữ','.ttf,.otf,.woff,.woff2','TTF, OTF, WOFF, WOFF2 · 8 MB/tệp',true):
           cfg[key].length?'':'<p>Chưa thiết lập</p>')}
         </section>`).join('')}</div>`
-    $('#artStyle').oninput=e=>{
-      cfg.illustration_style=e.target.value
+    const markDirty=()=>{
       state.dirty=true
       $('.versionNote strong').textContent=' · Chưa lưu'
     }
+    $('#artStyle').oninput=e=>{
+      cfg.illustration_style=e.target.value
+      markDirty()
+    }
+    $$('[data-mode]',main).forEach(b=>b.onclick=()=>{
+      if((cfg.logo_mode||'image')===b.dataset.mode)return
+      cfg.logo_mode=b.dataset.mode
+      change()
+      $('#logoText')?.focus()
+    })
+    const logoText=$('#logoText')
+    if(logoText)logoText.oninput=()=>{
+      logoText.setCustomValidity('')
+      cfg.logo_text=logoText.value
+      $('#wordmark').textContent=cfg.logo_text.trim()||'…'
+      markDirty()
+    }
     $('#saveBrand').onclick=async e=>{
+      if(logoText&&!logoText.value.trim()){
+        logoText.setCustomValidity('Vui lòng nhập nội dung logo.')
+        logoText.reportValidity()
+        return
+      }
       e.currentTarget.disabled=true
       try {
         const saved=await api('/brand',{base,config:cfg})
